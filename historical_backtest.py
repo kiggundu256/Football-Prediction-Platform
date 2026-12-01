@@ -15,6 +15,7 @@ from machine_learning import (BASE_FEATURE_NAMES, FEATURE_NAMES, build_model_fea
 from elo_rating import EloRatingSystem
 from advanced_metrics import extract_match_team_metrics, build_match_advanced_features, METRIC_KEYS
 from framework_ml_engine import (train_framework_candidates, predict_framework_candidates, train_framework_market_candidates, predict_framework_market_candidates, train_framework_corner_candidates, predict_framework_corner_candidates)
+from model_governance import compare_paired_candidates, select_framework_champion
 
 
 def _team_key(name, country=None):
@@ -293,6 +294,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
     framework_corner_training_rows = []
     framework_last_training_total = 0
     framework_audit_stats = defaultdict(lambda: {"matches": 0, "correct": 0, "brier_sum": 0.0, "log_loss_sum": 0.0, "production_brier_sum": 0.0, "production_log_loss_sum": 0.0})
+    framework_paired_records = defaultdict(lambda: {"baseline": [], "candidate": []})
     calibration_samples = defaultdict(list)
     raw_calibration_samples = defaultdict(list)
     # Running raw-probability-bin counts avoid rescanning every prior match.
@@ -478,6 +480,14 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     stats["log_loss_sum"] += framework_loss
                     stats["production_brier_sum"] += production_brier
                     stats["production_log_loss_sum"] += production_loss
+                    framework_paired_records["1X2"]["baseline"].append({
+                        "fixture_id": row["fixture_id"], "actual": framework_actual,
+                        "probabilities": production_values,
+                    })
+                    framework_paired_records["1X2"]["candidate"].append({
+                        "fixture_id": row["fixture_id"], "actual": framework_actual,
+                        "probabilities": framework_values,
+                    })
             if framework_market_models and framework_market_models.get("models"):
                 candidate_market_probabilities = predict_framework_market_candidates(framework_market_models, ml_features)
                 market_targets = {
@@ -499,6 +509,14 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     stats["log_loss_sum"] += -(observed * log(max(candidate_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - candidate_probability, 1e-12)))
                     stats["production_brier_sum"] += (production_probability - observed) ** 2
                     stats["production_log_loss_sum"] += -(observed * log(max(production_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - production_probability, 1e-12)))
+                    framework_paired_records[target]["baseline"].append({
+                        "fixture_id": row["fixture_id"], "actual": actual_event,
+                        "probability": production_probability,
+                    })
+                    framework_paired_records[target]["candidate"].append({
+                        "fixture_id": row["fixture_id"], "actual": actual_event,
+                        "probability": candidate_probability,
+                    })
             if ml_models:
                 ml_keys = ("home_win", "draw", "away_win")
                 goal_probs = forecast["goal_model"]
@@ -740,6 +758,14 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                             stats["log_loss_sum"] += -(observed * log(max(candidate_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - candidate_probability, 1e-12)))
                             stats["production_brier_sum"] += (production_probability - observed) ** 2
                             stats["production_log_loss_sum"] += -(observed * log(max(production_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - production_probability, 1e-12)))
+                            framework_paired_records[target]["baseline"].append({
+                                "fixture_id": row["fixture_id"], "actual": actual_event,
+                                "probability": production_probability,
+                            })
+                            framework_paired_records[target]["candidate"].append({
+                                "fixture_id": row["fixture_id"], "actual": actual_event,
+                                "probability": candidate_probability,
+                            })
                     actual_total_corners = float(home_corners) + float(away_corners)
                     for line in (7.5, 8.5, 9.5, 10.5, 11.5):
                         raw_probability = float(corner_forecast["over"][str(float(line))])
@@ -1001,6 +1027,15 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             "AI walk-forward comparison integrity failure: model rows do not share one identical fixture cohort."
         )
 
+    framework_market_governance = {
+        name: compare_paired_candidates(
+            records["baseline"], records["candidate"], market="1x2" if name == "1X2" else "binary"
+        )
+        for name, records in framework_paired_records.items()
+    }
+    framework_champion_decision = select_framework_champion(
+        {"framework_ensemble": framework_market_governance.get("1X2")}
+    )
     return {
         "from_year": int(from_year), "minimum_history": int(minimum_history),
         "source_completed_matches": len(rows),
@@ -1119,6 +1154,15 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     "sample_size_status": "LOW SAMPLE — do not rely" if item["matches"] < 30 else "CAUTION — limited evidence" if item["matches"] < 100 else "ADEQUATE SAMPLE",
                 } for target, item in sorted(binary_market_stats.items())
             },
+        },
+        "framework_model_governance": {
+            "one_x_two_champion_decision": framework_champion_decision,
+            "market_audits": framework_market_governance,
+            "minimum_paired_fixtures_for_promotion": 500,
+            "minimum_candidate_coverage": 0.95,
+            "required_relative_improvement_in_brier_and_log_loss": 0.005,
+            "maximum_allowed_accuracy_regression": 0.01,
+            "policy": "All comparisons are paired by fixture ID. No candidate can be promoted on an easier or smaller fixture cohort. The production model remains champion unless both Brier and log loss improve on at least 500 fixtures with at least 95% coverage.",
         },
         "framework_ml_walk_forward": {
             "status": "Evaluated" if any(item["matches"] for item in framework_audit_stats.values()) else "Insufficient prior framework training data or optional packages unavailable",
