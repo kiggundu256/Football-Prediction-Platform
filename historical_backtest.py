@@ -486,9 +486,25 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     stats["log_loss_sum"] += framework_loss
                     stats["production_brier_sum"] += production_brier
                     stats["production_log_loss_sum"] += production_loss
-                    framework_paired_records["1X2"]["candidate"].append({
+                    framework_paired_records["1X2 framework ensemble"]["candidate"].append({
                         "fixture_id": row["fixture_id"], "actual": framework_actual,
                         "probabilities": framework_values,
+                    })
+                    framework_paired_records["1X2 framework ensemble"]["baseline"].append({
+                        "fixture_id": row["fixture_id"], "actual": framework_actual,
+                        "probabilities": production_values,
+                    })
+                    blended_values = [
+                        0.75 * production_values[index] + 0.25 * framework_values[index]
+                        for index in range(3)
+                    ]
+                    framework_paired_records["1X2 framework 25% blend"]["candidate"].append({
+                        "fixture_id": row["fixture_id"], "actual": framework_actual,
+                        "probabilities": blended_values,
+                    })
+                    framework_paired_records["1X2 framework 25% blend"]["baseline"].append({
+                        "fixture_id": row["fixture_id"], "actual": framework_actual,
+                        "probabilities": production_values,
                     })
             market_targets = {
                 "over_1_5": (float(forecast["markets"]["over"]["1.5"]), actual_home + actual_away > 1.5),
@@ -1032,13 +1048,15 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
 
     framework_market_governance = {
         name: compare_paired_candidates(
-            records["baseline"], records["candidate"], market="1x2" if name == "1X2" else "binary"
+            records["baseline"], records["candidate"],
+            market="1x2" if name.startswith("1X2 ") else "binary"
         )
         for name, records in framework_paired_records.items()
     }
-    framework_champion_decision = select_framework_champion(
-        {"framework_ensemble": framework_market_governance.get("1X2")}
-    )
+    framework_champion_decision = select_framework_champion({
+        "framework_ensemble": framework_market_governance.get("1X2 framework ensemble"),
+        "framework_25_percent_blend": framework_market_governance.get("1X2 framework 25% blend"),
+    })
     return {
         "from_year": int(from_year), "minimum_history": int(minimum_history),
         "source_completed_matches": len(rows),
