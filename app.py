@@ -380,6 +380,7 @@ class MainWindow(QMainWindow):
         self._local_ml_model_cache_loaded = False
         self._training_records_cache = None
         self._training_records_cache_loaded = False
+        self._model_training_snapshot = None
         self._framework_ml_model_cache = None
         self._framework_ml_model_cache_loaded = False
         self._framework_market_model_cache = None
@@ -2906,7 +2907,28 @@ class MainWindow(QMainWindow):
             advanced_features=advanced_features,
             competition_features=competition_features,
         )
+        with sqlite3.connect(self.store.path) as snapshot_db:
+            current_training_snapshot = snapshot_db.execute(
+                """SELECT COUNT(*), MAX(match_date), MAX(updated_at_utc) FROM historical_matches
+                WHERE match_date >= '2020-01-01'
+                  AND status IN ('FT','AET','PEN')
+                  AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+                  AND trim(COALESCE(home_team,'')) != ''
+                  AND trim(COALESCE(away_team,'')) != ''"""
+            ).fetchone()
+        current_training_snapshot = tuple(current_training_snapshot or ())
         if automatic_scan and scan_context is not None:
+            if scan_context.get("training_snapshot") != current_training_snapshot:
+                scan_context.update({
+                    "training_snapshot": current_training_snapshot,
+                    "training_records_loaded": False, "training_loaded": False,
+                    "framework_training_loaded": False,
+                    "framework_market_training_loaded": False,
+                    "framework_corner_training_loaded": False,
+                    "training_model": None, "framework_training_model": None,
+                    "framework_market_training_model": None,
+                    "framework_corner_training_model": None,
+                })
             if not scan_context.get("training_records_loaded", False):
                 scan_context["training_records"] = self.store.training_records()
                 scan_context["training_records_loaded"] = True
@@ -2934,6 +2956,18 @@ class MainWindow(QMainWindow):
                 scan_context["framework_corner_training_loaded"] = True
             framework_corner_ml = scan_context["framework_corner_training_model"]
         else:
+            if self._model_training_snapshot != current_training_snapshot:
+                self._training_records_cache = None
+                self._training_records_cache_loaded = False
+                self._local_ml_model_cache = None
+                self._local_ml_model_cache_loaded = False
+                self._framework_ml_model_cache = None
+                self._framework_ml_model_cache_loaded = False
+                self._framework_market_model_cache = None
+                self._framework_market_model_cache_loaded = False
+                self._framework_corner_model_cache = None
+                self._framework_corner_model_cache_loaded = False
+                self._model_training_snapshot = current_training_snapshot
             if not self._training_records_cache_loaded:
                 self._training_records_cache = self.store.training_records()
                 self._training_records_cache_loaded = True
