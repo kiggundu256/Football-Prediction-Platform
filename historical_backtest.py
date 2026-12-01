@@ -241,6 +241,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         db.close()
 
     histories = defaultdict(list)
+    competition_histories = defaultdict(list)
     elo = EloRatingSystem()
     elo_evaluated = 0
     elo_brier_sum = elo_log_loss_sum = 0.0
@@ -257,7 +258,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         "AI audit: Production baseline (raw)",
         "AI audit: Core ML (6 features, raw)",
         "AI audit: Core + Elo ML (8 features, raw)",
-        "AI audit: Full ML (56 features, raw)",
+        "AI audit: Full ML (62 features, raw)",
         "AI audit: Full-feature ML-assisted ensemble (raw)",
     )
     ml_audit_stats = {
@@ -385,10 +386,20 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 item["away_samples"] += int(coverage["away_samples"] > 0)
                 item["both_teams_available"] += int(coverage["available_for_both"])
             actual_home, actual_away = int(row["home_goals"]), int(row["away_goals"])
+            competition_history = competition_histories[competition_identity][-500:]
+            competition_features = {
+                "competition_home_goal_avg": sum(item[0] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_away_goal_avg": sum(item[1] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_draw_rate": sum(item[2] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_home_win_rate": sum(item[3] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_away_win_rate": sum(item[4] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_sample_count": len(competition_history),
+            }
             ml_features = build_model_features(
                 home_profile, away_profile, forecast["home_xg"], forecast["away_xg"],
                 elo_home_rating=home_elo, elo_away_rating=away_elo,
                 advanced_features=advanced_features,
+                competition_features=competition_features,
             )
             pending_ml_training_rows.append((json.dumps(ml_features, sort_keys=True), actual_home, actual_away))
             binary_target_events = {
@@ -667,11 +678,16 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 str(row["league_id"] or "").strip(),
                 str(row["competition"] or "Unknown").strip(),
             )
+            home_goals, away_goals = int(row["home_goals"]), int(row["away_goals"])
             elo.update(
                 competition_identity,
                 row["home_team"], row["away_team"],
-                int(row["home_goals"]), int(row["away_goals"]),
+                home_goals, away_goals,
             )
+            competition_histories[competition_identity].append((
+                float(home_goals), float(away_goals), int(home_goals == away_goals),
+                int(home_goals > away_goals), int(home_goals < away_goals),
+            ))
 
         # Reveal this date's market outcomes only after every same-day forecast.
         for market_name, samples in pending_market_calibration.items():
@@ -1012,7 +1028,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             "model_match_counts": ml_audit_match_counts,
             "retraining_policy": "Initial fit after 200 prior-date examples; refit after each additional 2,000 examples; maximum 4,000 most recent examples; 40 epochs.",
             "leakage_control": "The model is frozen for each calendar date; that date's labels enter training only after all same-day forecasts are complete.",
-            "comparison": "Production 75/25 Poisson-form blend, six-feature core ML, eight-feature core-plus-Elo ML, full 56-feature ML, and 60/20/20 full-feature ML-assisted blend are scored on identical ML-active fixtures using raw probabilities.",
+            "comparison": "Production 75/25 Poisson-form blend, six-feature core ML, eight-feature core-plus-Elo ML, full 62-feature ML, and 60/20/20 full-feature ML-assisted blend are scored on identical ML-active fixtures using raw probabilities.",
             "feature_ablation": {
                 "core_ml_features": list(BASE_FEATURE_NAMES),
                 "elo_ml_features": list(BASE_FEATURE_NAMES + ("elo_difference", "elo_expected_home_score")),
