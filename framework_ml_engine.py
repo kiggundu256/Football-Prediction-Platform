@@ -295,3 +295,145 @@ def predict_framework_market_candidates(bundle, features):
         if probabilities:
             output[target] = sum(probabilities) / len(probabilities)
     return output
+
+
+CORNER_MARKET_TARGETS = {
+    "total_corners_over_7_5": lambda home, away: int(home + away > 7.5),
+    "total_corners_over_8_5": lambda home, away: int(home + away > 8.5),
+    "total_corners_over_9_5": lambda home, away: int(home + away > 9.5),
+    "total_corners_over_10_5": lambda home, away: int(home + away > 10.5),
+    "home_corners_over_3_5": lambda home, away: int(home > 3.5),
+    "home_corners_over_4_5": lambda home, away: int(home > 4.5),
+    "home_corners_over_5_5": lambda home, away: int(home > 5.5),
+    "away_corners_over_3_5": lambda home, away: int(away > 3.5),
+    "away_corners_over_4_5": lambda home, away: int(away > 4.5),
+    "away_corners_over_5_5": lambda home, away: int(away > 5.5),
+}
+
+
+def train_framework_corner_candidates(records, minimum_samples=150):
+    """Train independent corner-market classifiers from observed historical corners."""
+    from math import isfinite
+    matrix, corner_counts = [], []
+    for record in records:
+        if len(record) < 5 or record[3] is None or record[4] is None:
+            continue
+        try:
+            features = json.loads(record[0]) if isinstance(record[0], str) else record[0]
+            home, away = float(record[3]), float(record[4])
+            if home < 0 or away < 0:
+                continue
+            row = []
+            for name in FEATURE_NAMES:
+                value = (features or {}).get(name)
+                try:
+                    number = float(value)
+                    row.append(number if isfinite(number) else None)
+                except (TypeError, ValueError, OverflowError):
+                    row.append(None)
+            matrix.append(row)
+            corner_counts.append((home, away))
+        except (TypeError, ValueError, KeyError, OverflowError):
+            continue
+    if len(matrix) < int(minimum_samples):
+        return {"models": {}, "samples": len(matrix),
+                "unavailable": ["insufficient_corner_training_data"]}
+
+    try:
+        from sklearn.impute import SimpleImputer
+        from sklearn.pipeline import make_pipeline
+        from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier
+    except ImportError:
+        return {"models": {}, "samples": len(matrix),
+                "unavailable": ["scikit-learn"]}
+
+    fitted, unavailable = {}, []
+    for target, labeler in CORNER_MARKET_TARGETS.items():
+        labels = [labeler(home, away) for home, away in corner_counts]
+        positives = sum(labels)
+        if positives < 10 or len(labels) - positives < 10:
+            unavailable.append(target + ":insufficient_class_coverage")
+            continue
+        estimators = {
+            "sklearn_extra_trees": make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                ExtraTreesClassifier(n_estimators=220, min_samples_leaf=3,
+                                     max_features=0.85, class_weight="balanced",
+                                     n_jobs=-1, random_state=44),
+            ),
+            "sklearn_hist_gradient_boosting": make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                HistGradientBoostingClassifier(max_iter=160, learning_rate=0.05,
+                                               max_leaf_nodes=15, l2_regularization=2.0,
+                                               random_state=44),
+            ),
+        }
+        try:
+            from xgboost import XGBClassifier
+            estimators["xgboost"] = make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                XGBClassifier(n_estimators=200, max_depth=4, learning_rate=0.04,
+                              subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
+                              eval_metric="logloss", n_jobs=-1, random_state=44),
+            )
+        except ImportError:
+            unavailable.append("xgboost")
+        try:
+            from lightgbm import LGBMClassifier
+            estimators["lightgbm"] = make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                LGBMClassifier(n_estimators=200, learning_rate=0.04, num_leaves=15,
+                               class_weight="balanced", verbosity=-1, n_jobs=-1,
+                               random_state=44),
+            )
+        except ImportError:
+            unavailable.append("lightgbm")
+        try:
+            from catboost import CatBoostClassifier
+            estimators["catboost"] = make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                CatBoostClassifier(iterations=200, depth=5, learning_rate=0.045,
+                                   loss_function="Logloss", verbose=False,
+                                   allow_writing_files=False, random_seed=44,
+                                   thread_count=-1),
+            )
+        except ImportError:
+            unavailable.append("catboost")
+        target_models = {}
+        for name, estimator in estimators.items():
+            try:
+                estimator.fit(matrix, labels)
+                target_models[name] = estimator
+            except Exception:
+                unavailable.append(target + ":" + name + ":fit_failed")
+        fitted[target] = target_models
+    return {"models": fitted, "samples": len(matrix), "unavailable": unavailable}
+
+
+def predict_framework_corner_candidates(bundle, features):
+    """Average framework probabilities for total and team-corner markets."""
+    if not bundle or not bundle.get("models"):
+        return {}
+    row = []
+    for name in FEATURE_NAMES:
+        value = (features or {}).get(name)
+        try:
+            row.append(float(value) if value is not None else None)
+        except (TypeError, ValueError, OverflowError):
+            row.append(None)
+    output = {}
+    for target, models in bundle["models"].items():
+        probabilities = []
+        for estimator in models.values():
+            try:
+                raw = estimator.predict_proba([row])[0]
+                probability = next(
+                    (float(p) for cls, p in zip(estimator[-1].classes_, raw) if int(cls) == 1),
+                    0.0,
+                )
+                probabilities.append(max(0.0, min(1.0, probability)))
+            except Exception:
+                continue
+        if probabilities:
+            output[target] = sum(probabilities) / len(probabilities)
+    return output
