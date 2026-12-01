@@ -73,15 +73,15 @@ def train_framework_candidates(records, minimum_samples=200):
     candidates = {
         "sklearn_extra_trees": make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
-            ExtraTreesClassifier(n_estimators=350, min_samples_leaf=3,
+            ExtraTreesClassifier(n_estimators=180, min_samples_leaf=3,
                                  max_features=0.85, class_weight="balanced",
-                                 n_jobs=-1, random_state=42),
+                                 n_jobs=2, random_state=42),
         ),
         "sklearn_random_forest": make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
-            RandomForestClassifier(n_estimators=350, min_samples_leaf=4,
+            RandomForestClassifier(n_estimators=180, min_samples_leaf=4,
                                    max_features=0.85, class_weight="balanced",
-                                   n_jobs=-1, random_state=42),
+                                   n_jobs=2, random_state=42),
         ),
         "sklearn_hist_gradient_boosting": make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
@@ -95,10 +95,10 @@ def train_framework_candidates(records, minimum_samples=200):
         from xgboost import XGBClassifier
         candidates["xgboost"] = make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
-            XGBClassifier(n_estimators=300, max_depth=4, learning_rate=0.035,
+            XGBClassifier(n_estimators=180, max_depth=4, learning_rate=0.035,
                           subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
                           objective="multi:softprob", num_class=3, eval_metric="mlogloss",
-                          n_jobs=-1, random_state=42),
+                          n_jobs=2, random_state=42),
         )
     except ImportError:
         unavailable.append("xgboost")
@@ -106,9 +106,9 @@ def train_framework_candidates(records, minimum_samples=200):
         from lightgbm import LGBMClassifier
         candidates["lightgbm"] = make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
-            LGBMClassifier(n_estimators=300, learning_rate=0.035, num_leaves=15,
+            LGBMClassifier(n_estimators=180, learning_rate=0.035, num_leaves=15,
                            max_depth=-1, class_weight="balanced", verbosity=-1,
-                           n_jobs=-1, random_state=42),
+                           n_jobs=2, random_state=42),
         )
     except ImportError:
         unavailable.append("lightgbm")
@@ -116,10 +116,10 @@ def train_framework_candidates(records, minimum_samples=200):
         from catboost import CatBoostClassifier
         candidates["catboost"] = make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
-            CatBoostClassifier(iterations=300, depth=5, learning_rate=0.04,
+            CatBoostClassifier(iterations=180, depth=5, learning_rate=0.04,
                                loss_function="MultiClass", verbose=False,
                                allow_writing_files=False, random_seed=42,
-                               thread_count=-1),
+                               thread_count=2),
         )
     except ImportError:
         unavailable.append("catboost")
@@ -211,9 +211,9 @@ def train_framework_market_candidates(records, minimum_samples=200):
         models = {
             "sklearn_extra_trees": make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                ExtraTreesClassifier(n_estimators=250, min_samples_leaf=3,
+                ExtraTreesClassifier(n_estimators=160, min_samples_leaf=3,
                                      max_features=0.85, class_weight="balanced",
-                                     n_jobs=-1, random_state=43),
+                                     n_jobs=2, random_state=43),
             ),
             "sklearn_hist_gradient_boosting": make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
@@ -226,9 +226,9 @@ def train_framework_market_candidates(records, minimum_samples=200):
             from xgboost import XGBClassifier
             models["xgboost"] = make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                XGBClassifier(n_estimators=220, max_depth=4, learning_rate=0.04,
+                XGBClassifier(n_estimators=160, max_depth=4, learning_rate=0.04,
                               subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
-                              eval_metric="logloss", n_jobs=-1, random_state=43),
+                              eval_metric="logloss", n_jobs=2, random_state=43),
             )
         except ImportError:
             pass
@@ -236,8 +236,8 @@ def train_framework_market_candidates(records, minimum_samples=200):
             from lightgbm import LGBMClassifier
             models["lightgbm"] = make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                LGBMClassifier(n_estimators=220, learning_rate=0.04, num_leaves=15,
-                               class_weight="balanced", verbosity=-1, n_jobs=-1,
+                LGBMClassifier(n_estimators=160, learning_rate=0.04, num_leaves=15,
+                               class_weight="balanced", verbosity=-1, n_jobs=2,
                                random_state=43),
             )
         except ImportError:
@@ -246,10 +246,10 @@ def train_framework_market_candidates(records, minimum_samples=200):
             from catboost import CatBoostClassifier
             models["catboost"] = make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                CatBoostClassifier(iterations=220, depth=5, learning_rate=0.045,
+                CatBoostClassifier(iterations=160, depth=5, learning_rate=0.045,
                                    loss_function="Logloss", verbose=False,
                                    allow_writing_files=False, random_seed=43,
-                                   thread_count=-1),
+                                   thread_count=2),
             )
         except ImportError:
             pass
@@ -360,9 +360,9 @@ def train_framework_corner_candidates(records, minimum_samples=150):
         estimators = {
             "sklearn_extra_trees": make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                ExtraTreesClassifier(n_estimators=220, min_samples_leaf=3,
+                ExtraTreesClassifier(n_estimators=160, min_samples_leaf=3,
                                      max_features=0.85, class_weight="balanced",
-                                     n_jobs=-1, random_state=44),
+                                     n_jobs=2, random_state=44),
             ),
             "sklearn_hist_gradient_boosting": make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
@@ -375,9 +375,9 @@ def train_framework_corner_candidates(records, minimum_samples=150):
             from xgboost import XGBClassifier
             estimators["xgboost"] = make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                XGBClassifier(n_estimators=200, max_depth=4, learning_rate=0.04,
+                XGBClassifier(n_estimators=150, max_depth=4, learning_rate=0.04,
                               subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
-                              eval_metric="logloss", n_jobs=-1, random_state=44),
+                              eval_metric="logloss", n_jobs=2, random_state=44),
             )
         except ImportError:
             unavailable.append("xgboost")
@@ -385,8 +385,8 @@ def train_framework_corner_candidates(records, minimum_samples=150):
             from lightgbm import LGBMClassifier
             estimators["lightgbm"] = make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                LGBMClassifier(n_estimators=200, learning_rate=0.04, num_leaves=15,
-                               class_weight="balanced", verbosity=-1, n_jobs=-1,
+                LGBMClassifier(n_estimators=150, learning_rate=0.04, num_leaves=15,
+                               class_weight="balanced", verbosity=-1, n_jobs=2,
                                random_state=44),
             )
         except ImportError:
@@ -395,10 +395,10 @@ def train_framework_corner_candidates(records, minimum_samples=150):
             from catboost import CatBoostClassifier
             estimators["catboost"] = make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                CatBoostClassifier(iterations=200, depth=5, learning_rate=0.045,
+                CatBoostClassifier(iterations=150, depth=5, learning_rate=0.045,
                                    loss_function="Logloss", verbose=False,
                                    allow_writing_files=False, random_seed=44,
-                                   thread_count=-1),
+                                   thread_count=2),
             )
         except ImportError:
             unavailable.append("catboost")
