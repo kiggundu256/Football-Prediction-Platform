@@ -83,12 +83,13 @@ def build_pre_match_elo_ratings(database_path, before_date, competition,
                     SELECT home_team, away_team, home_goals, away_goals
                     FROM historical_matches
                     WHERE match_date < ? AND league_id = ?
+                      AND lower(trim(COALESCE(country,''))) = lower(trim(?))
                       AND status IN ('FT','AET','PEN')
                       AND home_goals IS NOT NULL AND away_goals IS NOT NULL
                       AND trim(COALESCE(home_team,'')) <> ''
                       AND trim(COALESCE(away_team,'')) <> ''
                     ORDER BY match_date ASC, fixture_id ASC
-                """, (cache_key[2], int(league_id))).fetchall()
+                """, (cache_key[2], int(league_id), str(country or ""))).fetchall()
             elif country:
                 rows = db.execute("""
                     SELECT home_team, away_team, home_goals, away_goals
