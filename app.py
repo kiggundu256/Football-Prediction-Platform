@@ -3008,8 +3008,7 @@ class MainWindow(QMainWindow):
         governance_profile = self.store.get_provider_cache("framework_model_governance")
         champion_decision = (governance_profile or {}).get("one_x_two_champion_decision", {})
         if (
-            framework_probabilities
-            and champion_decision.get("promoted")
+            governance_profile
             and governance_profile.get("from_year") == 2020
             and governance_profile.get("minimum_history") == 5
         ):
@@ -3031,27 +3030,28 @@ class MainWindow(QMainWindow):
                 )
                 if profile_is_current:
                     framework_governance_current = True
-                    outcome_keys = ("home_win", "draw", "away_win")
-                    production = {key: float(markets[key]) for key in outcome_keys}
-                    selected = champion_decision.get("champion")
-                    if selected == "framework_ensemble":
-                        promoted_probabilities = framework_probabilities
-                    elif selected == "framework_25_percent_blend":
-                        promoted_probabilities = {
-                            key: 0.75 * production[key] + 0.25 * float(framework_probabilities[key])
-                            for key in outcome_keys
-                        }
-                    else:
-                        promoted_probabilities = None
-                    if promoted_probabilities:
-                        total = sum(max(0.0, float(promoted_probabilities[key])) for key in outcome_keys)
-                        if total > 0:
-                            for key in outcome_keys:
-                                markets[key] = max(0.0, float(promoted_probabilities[key])) / total
-                            markets.setdefault("model_components", {})["validated_framework_champion"] = {
-                                key: markets[key] for key in outcome_keys
+                    if framework_probabilities and champion_decision.get("promoted"):
+                        outcome_keys = ("home_win", "draw", "away_win")
+                        production = {key: float(markets[key]) for key in outcome_keys}
+                        selected = champion_decision.get("champion")
+                        if selected == "framework_ensemble":
+                            promoted_probabilities = framework_probabilities
+                        elif selected == "framework_25_percent_blend":
+                            promoted_probabilities = {
+                                key: 0.75 * production[key] + 0.25 * float(framework_probabilities[key])
+                                for key in outcome_keys
                             }
-                            framework_promotion_applied = True
+                        else:
+                            promoted_probabilities = None
+                        if promoted_probabilities:
+                            total = sum(max(0.0, float(promoted_probabilities[key])) for key in outcome_keys)
+                            if total > 0:
+                                for key in outcome_keys:
+                                    markets[key] = max(0.0, float(promoted_probabilities[key])) / total
+                                markets.setdefault("model_components", {})["validated_framework_champion"] = {
+                                    key: markets[key] for key in outcome_keys
+                                }
+                                framework_promotion_applied = True
                     market_audits = governance_profile.get("market_audits", {})
                     over_targets = {
                         "over_1_5": "1.5", "over_2_5": "2.5", "over_3_5": "3.5",
