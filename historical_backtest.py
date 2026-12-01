@@ -6,6 +6,7 @@ day have been generated. The production prediction formula is not modified.
 """
 import json
 import sqlite3
+from time import perf_counter
 from collections import defaultdict
 from math import log, sqrt
 
@@ -221,6 +222,7 @@ def _multiclass_calibration(samples, bin_count=10):
 
 def run_historical_backtest(database_path, from_year=2020, minimum_history=5, max_matches=None):
     """Run a chronological backtest against completed local historical matches."""
+    started_at = perf_counter()
     if int(minimum_history) < 1:
         raise ValueError("minimum_history must be at least one.")
     db = sqlite3.connect(str(database_path))
@@ -773,6 +775,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
     if not evaluated:
         return {
             "from_year": int(from_year), "minimum_history": int(minimum_history),
+        "execution_seconds": round(perf_counter() - started_at, 3),
             "source_completed_matches": len(rows), "evaluated_matches": 0,
             "skipped_insufficient_history": skipped_insufficient_history,
             "message": "No matches had enough prior team history to evaluate.",
