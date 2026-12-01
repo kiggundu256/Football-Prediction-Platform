@@ -66,7 +66,7 @@ def train_framework_candidates(records, minimum_samples=200):
         from sklearn.impute import SimpleImputer
         from sklearn.pipeline import make_pipeline
         from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier, HistGradientBoostingClassifier
-    except ImportError:
+    except Exception:
         return {"models": {}, "samples": len(matrix), "class_counts": counts,
                 "unavailable": ["scikit-learn"]}
 
@@ -100,7 +100,7 @@ def train_framework_candidates(records, minimum_samples=200):
                           objective="multi:softprob", num_class=3, eval_metric="mlogloss",
                           n_jobs=2, random_state=42),
         )
-    except ImportError:
+    except Exception:
         unavailable.append("xgboost")
     try:
         from lightgbm import LGBMClassifier
@@ -110,7 +110,7 @@ def train_framework_candidates(records, minimum_samples=200):
                            max_depth=-1, class_weight="balanced", verbosity=-1,
                            n_jobs=2, random_state=42),
         )
-    except ImportError:
+    except Exception:
         unavailable.append("lightgbm")
     try:
         from catboost import CatBoostClassifier
@@ -121,7 +121,7 @@ def train_framework_candidates(records, minimum_samples=200):
                                allow_writing_files=False, random_seed=42,
                                thread_count=2),
         )
-    except ImportError:
+    except Exception:
         unavailable.append("catboost")
 
     fitted = {}
@@ -203,7 +203,7 @@ def train_framework_market_candidates(records, minimum_samples=200):
         from sklearn.impute import SimpleImputer
         from sklearn.pipeline import make_pipeline
         from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier
-    except ImportError:
+    except Exception:
         return {"models": {}, "samples": len(parsed_features),
                 "unavailable": ["scikit-learn"]}
 
@@ -230,7 +230,7 @@ def train_framework_market_candidates(records, minimum_samples=200):
                               subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
                               eval_metric="logloss", n_jobs=2, random_state=43),
             )
-        except ImportError:
+        except Exception:
             pass
         try:
             from lightgbm import LGBMClassifier
@@ -240,7 +240,7 @@ def train_framework_market_candidates(records, minimum_samples=200):
                                class_weight="balanced", verbosity=-1, n_jobs=2,
                                random_state=43),
             )
-        except ImportError:
+        except Exception:
             pass
         try:
             from catboost import CatBoostClassifier
@@ -251,7 +251,7 @@ def train_framework_market_candidates(records, minimum_samples=200):
                                    allow_writing_files=False, random_seed=43,
                                    thread_count=2),
             )
-        except ImportError:
+        except Exception:
             pass
         return models
 
@@ -346,7 +346,7 @@ def train_framework_corner_candidates(records, minimum_samples=150):
         from sklearn.impute import SimpleImputer
         from sklearn.pipeline import make_pipeline
         from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier
-    except ImportError:
+    except Exception:
         return {"models": {}, "samples": len(matrix),
                 "unavailable": ["scikit-learn"]}
 
@@ -379,7 +379,7 @@ def train_framework_corner_candidates(records, minimum_samples=150):
                               subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
                               eval_metric="logloss", n_jobs=2, random_state=44),
             )
-        except ImportError:
+        except Exception:
             unavailable.append("xgboost")
         try:
             from lightgbm import LGBMClassifier
@@ -389,7 +389,7 @@ def train_framework_corner_candidates(records, minimum_samples=150):
                                class_weight="balanced", verbosity=-1, n_jobs=2,
                                random_state=44),
             )
-        except ImportError:
+        except Exception:
             unavailable.append("lightgbm")
         try:
             from catboost import CatBoostClassifier
@@ -400,7 +400,7 @@ def train_framework_corner_candidates(records, minimum_samples=150):
                                    allow_writing_files=False, random_seed=44,
                                    thread_count=2),
             )
-        except ImportError:
+        except Exception:
             unavailable.append("catboost")
         target_models = {}
         for name, estimator in estimators.items():
