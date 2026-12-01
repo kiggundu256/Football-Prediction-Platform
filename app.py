@@ -4058,6 +4058,14 @@ class MainWindow(QMainWindow):
         calibration_profile = result.get("live_calibration_profile")
         if calibration_profile:
             self.store.save_provider_cache("live_calibration_profile", calibration_profile)
+        framework_governance = result.get("framework_model_governance") or {}
+        if framework_governance:
+            self.store.save_provider_cache("framework_model_governance", {
+                **framework_governance,
+                "source_completed_matches": result.get("source_completed_matches", 0),
+                "source_latest_match_date": result.get("source_latest_match_date"),
+                "saved_at_utc": datetime.now(timezone.utc).isoformat(),
+            })
 
         model_brier = result["brier_score_1x2"]
         baseline_brier = result["baseline_brier_score_1x2"]
@@ -4090,6 +4098,20 @@ class MainWindow(QMainWindow):
             f"{ml_audit.get('retraining_events', 0)} model fits. {ml_audit.get('status', 'Not run')}. "
             "The three explicitly named AI audit rows below share this exact fixture count; compare them with one another, not the general Ensemble row."
         )
+        framework_audit = result.get("framework_ml_walk_forward", {})
+        framework_decision = framework_governance.get("one_x_two_champion_decision", {})
+        framework_market_summary = "; ".join(
+            f"{name}: n={item.get('paired_matches', 0)}, "
+            f"Brier gain={item.get('relative_brier_improvement', 0.0):+.2%}, "
+            f"log-loss gain={item.get('relative_log_loss_improvement', 0.0):+.2%}"
+            for name, item in framework_governance.get("market_audits", {}).items()
+        ) or "No paired framework candidate audit yet."
+        framework_status = (
+            f" Framework AI audit: {framework_audit.get('status', 'Not run')}. "
+            f"1X2 champion decision: {framework_decision.get('champion', 'Existing production model')}. "
+            f"Promoted: {'Yes' if framework_decision.get('promoted') else 'No'}. "
+            f"Market comparisons: {framework_market_summary}."
+        )
         self.backtest_status.setText(
             f"Completed: {result['evaluated_matches']:,} historical matches evaluated from {result['from_year']} onward. "
             f"Corner market selections graded: {result.get('corner_market_predictions', 0):,}. "
@@ -4100,7 +4122,7 @@ class MainWindow(QMainWindow):
             "Sample warnings: below 30 = low; 30–99 = caution; 100+ = adequate. "
             "Overconfidence is flagged only when average predicted probability exceeds the observed-rate 95% Wilson upper bound, with at least 30 samples. "
             "The imported database and production prediction formula were not changed."
-            + ml_status
+            + ml_status + framework_status
         )
 
         model_rows = result.get("by_model", [])
@@ -4221,7 +4243,15 @@ class MainWindow(QMainWindow):
             "Persistent weakness requires at least two eligible seasons and aggregate underperformance; "
             "individual seasons with fewer than 100 matches are not used for this diagnosis."
         )
-        self.backtest_methodology.setText(result.get("methodology", ""))
+        framework_methodology = (
+            "\\n\\nADVANCED FRAMEWORK AI AUDIT\\n"
+            "Framework models are trained chronologically and evaluated on paired fixtures. "
+            "Promotion requires at least 500 paired fixtures, 95% coverage, at least 0.5% relative "
+            "improvement in both Brier score and log loss, and no more than a one-point accuracy regression. "
+            "The existing production engine remains active unless the governance decision explicitly promotes a candidate.\\n"
+            + framework_market_summary
+        )
+        self.backtest_methodology.setText(result.get("methodology", "") + framework_methodology)
 
     def refresh_performance(self):
         if not hasattr(self, "market_performance_table"):
