@@ -3312,9 +3312,15 @@ class MainWindow(QMainWindow):
                     "over_3_5": "Over 3.5 goals",
                     "btts_yes": "Both teams to score",
                 }
-                add_market_row("FRAMEWORK ML — EXPERIMENTAL (NOT PROMOTED)", [
+                add_market_row("FRAMEWORK ML — GOALS/BTTS EXPERIMENTAL", [
                     (candidate_labels.get(key, key), probability)
                     for key, probability in framework_market_candidates.items()
+                ])
+            framework_corner_candidates = markets.get("framework_corner_ml_candidate") or {}
+            if framework_corner_candidates:
+                add_market_row("FRAMEWORK ML — CORNERS EXPERIMENTAL", [
+                    (key.replace("_", " ").title(), probability)
+                    for key, probability in framework_corner_candidates.items()
                 ])
             corner_markets = markets.get("corners")
             if corner_markets:
@@ -3348,6 +3354,7 @@ class MainWindow(QMainWindow):
                     f"{target}: {', '.join(names)}"
                     for target, names in quality.get("framework_market_candidates", {}).items()
                 ) + "\\n"
+                f"Framework corner candidates: {', '.join(quality.get('framework_corner_candidates', [])) or 'Unavailable'}\\n"
                 f"Framework models promoted to production: No — awaiting walk-forward audit\\n"
                 f"Training data: {getattr(self.store, 'training_data_report', {}).get('source', 'Not loaded')}\\n"
                 f"Training examples: {getattr(self.store, 'training_data_report', {}).get('examples', 0):,} / 200 minimum\\n"
