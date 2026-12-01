@@ -714,12 +714,11 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             record_binary_market("BTTS Yes", btts_probability, actual_btts)
             record_binary_market("BTTS No", 1.0 - btts_probability, not actual_btts)
 
-            try:
-                corner_data = json.loads(row["stats_json"] or "{}")
-            except (TypeError, ValueError):
-                corner_data = {}
-            home_corners = corner_data.get("home_corners")
-            away_corners = corner_data.get("away_corners")
+            corner_metrics = extract_match_team_metrics(
+                row["stats_json"], row["home_team_id"], row["away_team_id"]
+            )
+            home_corners = corner_metrics["home"].get("corners")
+            away_corners = corner_metrics["away"].get("corners")
             home_corner_profile = _corner_averages(home_history)
             away_corner_profile = _corner_averages(away_history)
             if (home_corners is not None and away_corners is not None
