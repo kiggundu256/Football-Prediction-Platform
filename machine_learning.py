@@ -185,9 +185,9 @@ def build_historical_training_rows(database_path, from_year=2020,
         def column(name):
             return name if name in available else "NULL"
         rows = db.execute(f"""
-            SELECT fixture_id, match_date, {column("competition")}, {column("home_team_id")},
-                   {column("away_team_id")}, home_team, away_team, home_goals, away_goals,
-                   {column("stats_json")}
+            SELECT fixture_id, match_date, {column("competition")}, {column("country")},
+                   {column("league_id")}, {column("home_team_id")}, {column("away_team_id")},
+                   home_team, away_team, home_goals, away_goals, {column("stats_json")}
             FROM historical_matches
             WHERE match_date >= ? AND status IN ('FT','AET','PEN')
               AND home_goals IS NOT NULL AND away_goals IS NOT NULL
@@ -224,7 +224,11 @@ def build_historical_training_rows(database_path, from_year=2020,
     for match_date in sorted(by_day):
         pending = []
         for row in by_day[match_date]:
-            fixture_id, date, competition, home_id, away_id, home_team, away_team, hg, ag, stats_json = row
+            fixture_id, date, competition, country, league_id, home_id, away_id, home_team, away_team, hg, ag, stats_json = row
+            competition_identity = (
+                str(country or "").strip(), str(league_id or "").strip(),
+                str(competition or "Unknown").strip(),
+            )
             home_key, away_key = team_key(home_team), team_key(away_team)
             if not home_key or not away_key or home_key == away_key:
                 continue
@@ -237,8 +241,8 @@ def build_historical_training_rows(database_path, from_year=2020,
             advanced = build_match_advanced_features(home_history, away_history)
             features = build_model_features(
                 hp, ap, home_xg, away_xg,
-                elo_home_rating=elo.rating(competition, home_team),
-                elo_away_rating=elo.rating(competition, away_team),
+                elo_home_rating=elo.rating(competition_identity, home_team),
+                elo_away_rating=elo.rating(competition_identity, away_team),
                 advanced_features=advanced,
             )
             pending.append((json.dumps(features, sort_keys=True), int(hg), int(ag)))
@@ -246,7 +250,11 @@ def build_historical_training_rows(database_path, from_year=2020,
         training.extend(pending)
         # All fixtures on the date are featurized before any same-day result updates history/Elo.
         for row in by_day[match_date]:
-            _, _, competition, home_id, away_id, home_team, away_team, hg, ag, stats_json = row
+            _, _, competition, country, league_id, home_id, away_id, home_team, away_team, hg, ag, stats_json = row
+            competition_identity = (
+                str(country or "").strip(), str(league_id or "").strip(),
+                str(competition or "Unknown").strip(),
+            )
             home_key, away_key = team_key(home_team), team_key(away_team)
             if not home_key or not away_key or home_key == away_key:
                 continue
@@ -259,7 +267,7 @@ def build_historical_training_rows(database_path, from_year=2020,
                 "scored": int(ag), "conceded": int(hg),
                 "advanced_for": metrics["away"], "advanced_against": metrics["home"],
             })
-            elo.update(competition, home_team, away_team, int(hg), int(ag))
+            elo.update(competition_identity, home_team, away_team, int(hg), int(ag))
 
     return training[-max(1, int(max_samples)):]
 
