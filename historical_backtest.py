@@ -731,22 +731,27 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                         home_corner_profile[0], home_corner_profile[1],
                         away_corner_profile[0], away_corner_profile[1],
                     )
+                    corner_targets = {
+                        "total_corners_over_7_5": (float(corner_forecast["over"]["7.5"]), float(home_corners) + float(away_corners) > 7.5),
+                        "total_corners_over_8_5": (float(corner_forecast["over"]["8.5"]), float(home_corners) + float(away_corners) > 8.5),
+                        "total_corners_over_9_5": (float(corner_forecast["over"]["9.5"]), float(home_corners) + float(away_corners) > 9.5),
+                        "total_corners_over_10_5": (float(corner_forecast["over"]["10.5"]), float(home_corners) + float(away_corners) > 10.5),
+                        "home_corners_over_3_5": (float(corner_forecast["home_over"]["3.5"]), float(home_corners) > 3.5),
+                        "home_corners_over_4_5": (float(corner_forecast["home_over"]["4.5"]), float(home_corners) > 4.5),
+                        "home_corners_over_5_5": (float(corner_forecast["home_over"]["5.5"]), float(home_corners) > 5.5),
+                        "away_corners_over_3_5": (float(corner_forecast["away_over"]["3.5"]), float(away_corners) > 3.5),
+                        "away_corners_over_4_5": (float(corner_forecast["away_over"]["4.5"]), float(away_corners) > 4.5),
+                        "away_corners_over_5_5": (float(corner_forecast["away_over"]["5.5"]), float(away_corners) > 5.5),
+                    }
+                    for target, (production_probability, actual_event) in corner_targets.items():
+                        framework_paired_records[target]["baseline"].append({
+                            "fixture_id": row["fixture_id"], "actual": actual_event,
+                            "probability": production_probability,
+                        })
                     if framework_corner_models and framework_corner_models.get("models"):
                         corner_candidate_probabilities = predict_framework_corner_candidates(
                             framework_corner_models, ml_features
                         )
-                        corner_targets = {
-                            "total_corners_over_7_5": (float(corner_forecast["over"]["7.5"]), float(home_corners) + float(away_corners) > 7.5),
-                            "total_corners_over_8_5": (float(corner_forecast["over"]["8.5"]), float(home_corners) + float(away_corners) > 8.5),
-                            "total_corners_over_9_5": (float(corner_forecast["over"]["9.5"]), float(home_corners) + float(away_corners) > 9.5),
-                            "total_corners_over_10_5": (float(corner_forecast["over"]["10.5"]), float(home_corners) + float(away_corners) > 10.5),
-                            "home_corners_over_3_5": (float(corner_forecast["home_over"]["3.5"]), float(home_corners) > 3.5),
-                            "home_corners_over_4_5": (float(corner_forecast["home_over"]["4.5"]), float(home_corners) > 4.5),
-                            "home_corners_over_5_5": (float(corner_forecast["home_over"]["5.5"]), float(home_corners) > 5.5),
-                            "away_corners_over_3_5": (float(corner_forecast["away_over"]["3.5"]), float(away_corners) > 3.5),
-                            "away_corners_over_4_5": (float(corner_forecast["away_over"]["4.5"]), float(away_corners) > 4.5),
-                            "away_corners_over_5_5": (float(corner_forecast["away_over"]["5.5"]), float(away_corners) > 5.5),
-                        }
                         for target, candidate_probability in corner_candidate_probabilities.items():
                             if target not in corner_targets:
                                 continue
@@ -760,10 +765,6 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                             stats["log_loss_sum"] += -(observed * log(max(candidate_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - candidate_probability, 1e-12)))
                             stats["production_brier_sum"] += (production_probability - observed) ** 2
                             stats["production_log_loss_sum"] += -(observed * log(max(production_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - production_probability, 1e-12)))
-                            framework_paired_records[target]["baseline"].append({
-                                "fixture_id": row["fixture_id"], "actual": actual_event,
-                                "probability": production_probability,
-                            })
                             framework_paired_records[target]["candidate"].append({
                                 "fixture_id": row["fixture_id"], "actual": actual_event,
                                 "probability": candidate_probability,
