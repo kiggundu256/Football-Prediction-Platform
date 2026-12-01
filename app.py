@@ -3276,6 +3276,18 @@ class MainWindow(QMainWindow):
                 ("Yes", markets["btts_yes"]),
                 ("No", markets["btts_no"]),
             ])
+            framework_market_candidates = markets.get("framework_market_ml_candidate") or {}
+            if framework_market_candidates:
+                candidate_labels = {
+                    "over_1_5": "Over 1.5 goals",
+                    "over_2_5": "Over 2.5 goals",
+                    "over_3_5": "Over 3.5 goals",
+                    "btts_yes": "Both teams to score",
+                }
+                add_market_row("FRAMEWORK ML — EXPERIMENTAL (NOT PROMOTED)", [
+                    (candidate_labels.get(key, key), probability)
+                    for key, probability in framework_market_candidates.items()
+                ])
             corner_markets = markets.get("corners")
             if corner_markets:
                 for title, key_name, under_key in (
@@ -3303,6 +3315,12 @@ class MainWindow(QMainWindow):
                 f"Completed matches per team: {quality.get('minimum_team_sample', 0)}\\n"
                 f"Confidence band: {quality.get('confidence_band', 'Not assessed')}\\n"
                 f"Trained local ML: {'Active' if quality.get('trained_ml_model') else 'Not active'}\\n"
+                f"Framework 1X2 candidates: {', '.join(quality.get('framework_ml_candidates', [])) or 'Unavailable'}\\n"
+                f"Framework goal/BTTS candidates: " + "; ".join(
+                    f"{target}: {', '.join(names)}"
+                    for target, names in quality.get("framework_market_candidates", {}).items()
+                ) + "\\n"
+                f"Framework models promoted to production: No — awaiting walk-forward audit\\n"
                 f"Training data: {getattr(self.store, 'training_data_report', {}).get('source', 'Not loaded')}\\n"
                 f"Training examples: {getattr(self.store, 'training_data_report', {}).get('examples', 0):,} / 200 minimum\\n"
                 f"Class counts (Home / Draw / Away): {getattr(self.store, 'training_data_report', {}).get('home', 0):,} / {getattr(self.store, 'training_data_report', {}).get('draw', 0):,} / {getattr(self.store, 'training_data_report', {}).get('away', 0):,} (minimum 10 each)\\n"
@@ -3324,6 +3342,7 @@ class MainWindow(QMainWindow):
                 ("Goal distribution (Poisson)", components.get("goal_distribution")),
                 ("Recent-form strength", components.get("recent_form")),
                 ("Trained local ML", components.get("trained_machine_learning")),
+                ("Framework ML candidates (experimental)", components.get("framework_ml_candidate")),
             ]
             component_rows = [(name, values) for name, values in component_rows if values]
             comparison_table = QTableWidget(len(component_rows), 4)
