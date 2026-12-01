@@ -3497,6 +3497,7 @@ class MainWindow(QMainWindow):
                 f"Framework 1X2 candidates: {', '.join(quality.get('framework_ml_candidates', [])) or 'Unavailable'}\\n"
                 f"Framework goal/BTTS candidates: {', '.join(str(target) + ': ' + ', '.join(names) for target, names in quality.get('framework_market_candidates', {}).items())}\\n"
                 f"Framework corner candidates: {', '.join(quality.get('framework_corner_candidates', [])) or 'Unavailable'}\\n"
+                f"Framework feature drivers: {'; '.join(str(model) + ': ' + ', '.join(item['feature'] for item in items[:3]) for model, items in quality.get('framework_model_diagnostics', {}).get('feature_importance', {}).items()) or 'Not available'}\\n"
                 f"Framework promotion — 1X2: {'Yes' if quality.get('framework_ml_promoted') else 'No'}; goals/BTTS: {'Yes' if quality.get('framework_market_promoted') else 'No'}; corners: {'Yes' if quality.get('framework_corner_promoted') else 'No'}\\n"
                 f"Training data: {getattr(self.store, 'training_data_report', {}).get('source', 'Not loaded')}\\n"
                 f"Training examples: {getattr(self.store, 'training_data_report', {}).get('examples', 0):,} / 200 minimum\\n"
