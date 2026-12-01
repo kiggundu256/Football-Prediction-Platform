@@ -15,7 +15,7 @@ TensorFlow and PyTorch are intentionally not added in this phase. They are gener
 
 `ai_prediction_engine.py` is the unified orchestration facade; `framework_ml_engine.py` trains framework candidates for 1X2, Over 1.5/2.5/3.5, BTTS Yes, total corners and home/away corner lines. It uses the same 62-feature pre-match schema as the local model. Competition goal rates and outcome frequencies are included as additional features, computed only from matches before the fixture date. Corner labels are included only when both teams' observed corner counts are present. Missing optional packages are reported and do not prevent the desktop app from opening. Predictions are averaged across successfully trained framework candidates.
 
-The app attaches these results to match-analysis diagnostics under the experimental framework candidate sections. They are deliberately **not blended into production probabilities yet**. The established Poisson/form/Elo/local-ML engine remains the live baseline until a chronological walk-forward comparison demonstrates improvement on identical fixtures.
+The app attaches these results to match-analysis diagnostics under the experimental framework candidate sections and displays supported tree-model feature-importance rankings for explainability. They are deliberately **not blended into production probabilities yet**. The established Poisson/form/Elo/local-ML engine remains the live baseline until a chronological walk-forward comparison demonstrates improvement on identical fixtures.
 
 ## Install
 
