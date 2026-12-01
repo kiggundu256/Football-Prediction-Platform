@@ -16,6 +16,10 @@ FEATURE_NAMES = (
     for metric in ("xg", "shots", "shots_on_target", "possession", "fouls",
                    "yellow_cards", "red_cards", "corners")
     for suffix in ("for_avg", "against_avg", "samples")
+) + (
+    "competition_home_goal_avg", "competition_away_goal_avg",
+    "competition_draw_rate", "competition_home_win_rate",
+    "competition_away_win_rate", "competition_sample_count",
 )
 CLASS_NAMES = ("home_win", "draw", "away_win")
 
