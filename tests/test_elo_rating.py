@@ -24,6 +24,14 @@ class EloRatingTests(unittest.TestCase):
         elo.update("League A", "Club", "Rival", 4, 0)
         self.assertEqual(elo.rating("League B", "Club"), 1500.0)
 
+    def test_same_competition_name_is_isolated_by_country_and_league_id(self):
+        elo = EloRatingSystem()
+        portugal = ("Portugal", 94, "Primeira Liga")
+        greece = ("Greece", 94, "Primeira Liga")
+        elo.update(portugal, "Club", "Rival", 4, 0)
+        self.assertNotEqual(elo.rating(portugal, "Club"), 1500.0)
+        self.assertEqual(elo.rating(greece, "Club"), 1500.0)
+
     def test_ratings_are_zero_sum(self):
         elo = EloRatingSystem()
         home, away = elo.update("League", "A", "B", 2, 0)
