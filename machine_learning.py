@@ -203,7 +203,7 @@ def build_historical_training_rows(database_path, from_year=2020,
     def team_key(name, country=None):
         normalized_country = str(country or "").strip().casefold()
         normalized_name = re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
-        return (normalized_country, normalized_name)
+        return (normalized_country, normalized_name) if normalized_name else ""
 
     histories = defaultdict(list)
     by_day = defaultdict(list)
