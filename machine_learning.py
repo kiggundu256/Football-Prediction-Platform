@@ -13,17 +13,22 @@ ADVANCED_METRICS = (
     "xg", "shots", "shots_on_target", "possession",
     "fouls", "yellow_cards", "red_cards", "corners",
 )
+COMPETITION_FEATURE_NAMES = (
+    "competition_home_goal_avg", "competition_away_goal_avg",
+    "competition_draw_rate", "competition_home_win_rate",
+    "competition_away_win_rate", "competition_sample_count",
+)
 FEATURE_NAMES = BASE_FEATURE_NAMES + ("elo_difference", "elo_expected_home_score") + tuple(
     f"{side}_{metric}_{suffix}"
     for side in ("home", "away")
     for metric in ADVANCED_METRICS
     for suffix in ("for_avg", "against_avg", "samples")
-)
+) + COMPETITION_FEATURE_NAMES
 
 
 def build_model_features(home_profile, away_profile, home_xg, away_xg,
                          elo_home_rating=1500.0, elo_away_rating=1500.0,
-                         advanced_features=None):
+                         advanced_features=None, competition_features=None):
     def ppg(profile):
         played = max(1, int(profile.get("played", 0)))
         return (3 * profile.get("wins", 0) + profile.get("draws", 0)) / played
@@ -55,6 +60,14 @@ def build_model_features(home_profile, away_profile, home_xg, away_xg,
                         result[name] = number if isfinite(number) and number >= 0 else None
                     except (TypeError, ValueError, OverflowError):
                         result[name] = None
+    competition = competition_features or {}
+    for name in COMPETITION_FEATURE_NAMES:
+        value = competition.get(name)
+        try:
+            number = float(value)
+            result[name] = number if isfinite(number) and number >= 0 else None
+        except (TypeError, ValueError, OverflowError):
+            result[name] = None
     return result
 
 
@@ -207,6 +220,7 @@ def build_historical_training_rows(database_path, from_year=2020,
         return (normalized_country, normalized_name) if normalized_name else ""
 
     histories = defaultdict(list)
+    competition_histories = defaultdict(list)
     by_day = defaultdict(list)
     for row in rows:
         by_day[row[1]].append(row)
@@ -242,11 +256,21 @@ def build_historical_training_rows(database_path, from_year=2020,
             home_xg = max(0.05, (hp["scored_avg"] + ap["conceded_avg"]) / 2.0)
             away_xg = max(0.05, (ap["scored_avg"] + hp["conceded_avg"]) / 2.0)
             advanced = build_match_advanced_features(home_history, away_history)
+            competition_history = competition_histories[competition_identity][-500:]
+            competition_features = {
+                "competition_home_goal_avg": sum(item[0] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_away_goal_avg": sum(item[1] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_draw_rate": sum(item[2] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_home_win_rate": sum(item[3] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_away_win_rate": sum(item[4] for item in competition_history) / len(competition_history) if competition_history else None,
+                "competition_sample_count": len(competition_history),
+            }
             features = build_model_features(
                 hp, ap, home_xg, away_xg,
                 elo_home_rating=elo.rating(competition_identity, home_team),
                 elo_away_rating=elo.rating(competition_identity, away_team),
                 advanced_features=advanced,
+                competition_features=competition_features,
             )
             if include_market_targets:
                 observed_metrics = extract_match_team_metrics(stats_json, home_id, away_id)
@@ -280,6 +304,10 @@ def build_historical_training_rows(database_path, from_year=2020,
                 "advanced_for": metrics["away"], "advanced_against": metrics["home"],
             })
             elo.update(competition_identity, home_team, away_team, int(hg), int(ag))
+            competition_histories[competition_identity].append((
+                float(hg), float(ag), int(hg == ag),
+                int(hg > ag), int(hg < ag),
+            ))
 
     return training[-max(1, int(max_samples)):]
 
@@ -369,3 +397,47 @@ def predict_binary_market(model, features):
     score = max(-30.0, min(30.0, score))
     probability = 1.0 / (1.0 + exp(-score))
     return max(0.0, min(1.0, probability))
+
+
+
+def build_pre_match_competition_features(database_path, before_date,
+                                         league_id=None, country=None,
+                                         competition_name=None, limit=500):
+    """Return league strength/rate features using completed matches before fixture date."""
+    if not before_date:
+        return {}
+    db = sqlite3.connect(str(database_path))
+    try:
+        rows = db.execute("""
+            SELECT home_goals, away_goals
+            FROM historical_matches
+            WHERE match_date < ? AND status IN ('FT','AET','PEN')
+              AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+              AND (
+                (? IS NOT NULL AND league_id = ?)
+                OR (? IS NOT NULL AND lower(trim(COALESCE(country,''))) = lower(trim(?))
+                    AND lower(trim(COALESCE(competition,''))) = lower(trim(?)))
+              )
+            ORDER BY match_date DESC, fixture_id DESC
+            LIMIT ?
+        """, (
+            str(before_date)[:10], league_id, league_id,
+            country, country, competition_name, max(1, int(limit)),
+        )).fetchall()
+    except sqlite3.Error:
+        rows = []
+    finally:
+        db.close()
+    if not rows:
+        return {"competition_sample_count": 0}
+    count = len(rows)
+    home_goals = [float(row[0]) for row in rows]
+    away_goals = [float(row[1]) for row in rows]
+    return {
+        "competition_home_goal_avg": sum(home_goals) / count,
+        "competition_away_goal_avg": sum(away_goals) / count,
+        "competition_draw_rate": sum(1 for h, a in zip(home_goals, away_goals) if h == a) / count,
+        "competition_home_win_rate": sum(1 for h, a in zip(home_goals, away_goals) if h > a) / count,
+        "competition_away_win_rate": sum(1 for h, a in zip(home_goals, away_goals) if h < a) / count,
+        "competition_sample_count": count,
+    }
