@@ -28,7 +28,7 @@ from corners_engine import predict_corner_markets
 from model_ensemble import predict_ensemble
 from elo_rating import build_pre_match_elo_ratings
 from machine_learning import (build_model_features, build_historical_training_rows, train_outcome_model, predict_outcome, build_pre_match_competition_features)
-from ai_prediction_engine import (train_framework_candidates, predict_framework_candidates, train_framework_market_candidates, predict_framework_market_candidates, train_framework_corner_candidates, predict_framework_corner_candidates)
+from ai_prediction_engine import (train_framework_candidates, predict_framework_candidates, train_framework_market_candidates, predict_framework_market_candidates, train_framework_corner_candidates, predict_framework_corner_candidates, framework_model_diagnostics)
 from advanced_metrics import build_pre_match_advanced_features
 from fixture_intelligence import summarize_injuries, summarize_lineups
 from weather_client import fetch_match_weather
@@ -3117,6 +3117,7 @@ class MainWindow(QMainWindow):
         markets["model_quality"]["framework_ml_training_samples"] = (
             int(framework_ml.get("samples", 0)) if framework_ml else 0
         )
+        markets["model_quality"]["framework_model_diagnostics"] = framework_model_diagnostics(framework_ml)
         markets["model_quality"]["framework_ml_promoted"] = framework_promotion_applied
         markets["model_quality"]["framework_market_candidates"] = {
             target: sorted(models.keys())
