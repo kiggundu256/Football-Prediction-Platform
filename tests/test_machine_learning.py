@@ -112,11 +112,11 @@ class MachineLearningTests(unittest.TestCase):
                 fixture_id += 1
             db.execute("""INSERT INTO historical_matches VALUES
                 (?, '2020-03-06', 'Premier League', 'Portugal', 39, NULL, NULL,
-                 'Portugal Club', 'Portugal Rival', 1, 0, 'FT')""", (fixture_id,))
+                 'Club', 'Rival', 1, 0, 'FT')""", (fixture_id,))
             fixture_id += 1
             db.execute("""INSERT INTO historical_matches VALUES
                 (?, '2020-03-06', 'Premier League', 'Greece', 39, NULL, NULL,
-                 'Greece Club', 'Greece Rival', 0, 1, 'FT')""", (fixture_id,))
+                 'Club', 'Rival', 0, 1, 'FT')""", (fixture_id,))
             db.commit()
             db.close()
 
