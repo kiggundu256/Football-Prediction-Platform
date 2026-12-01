@@ -160,3 +160,138 @@ def predict_framework_candidates(bundle, features):
     averaged = [sum(row[index] for row in probabilities) / len(probabilities)
                 for index in range(3)]
     return {name: averaged[index] for index, name in enumerate(CLASS_NAMES)}
+
+
+BINARY_TARGETS = {
+    "over_1_5": lambda home, away: int(home + away >= 2),
+    "over_2_5": lambda home, away: int(home + away >= 3),
+    "over_3_5": lambda home, away: int(home + away >= 4),
+    "btts_yes": lambda home, away: int(home > 0 and away > 0),
+}
+
+
+def train_framework_market_candidates(records, minimum_samples=200):
+    """Train independent framework classifiers for goals and BTTS markets."""
+    matrix, _ = _records_to_matrix(records)
+    parsed_features, scorelines = [], []
+    for raw_features, home_goals, away_goals in records:
+        try:
+            home, away = int(home_goals), int(away_goals)
+            if home < 0 or away < 0:
+                continue
+            features = json.loads(raw_features) if isinstance(raw_features, str) else raw_features
+            row = []
+            for name in FEATURE_NAMES:
+                value = (features or {}).get(name)
+                try:
+                    number = float(value)
+                    row.append(number if __import__("math").isfinite(number) else None)
+                except (TypeError, ValueError, OverflowError):
+                    row.append(None)
+            parsed_features.append(row)
+            scorelines.append((home, away))
+        except (TypeError, ValueError, KeyError):
+            continue
+    if len(parsed_features) < int(minimum_samples):
+        return {"models": {}, "samples": len(parsed_features),
+                "unavailable": ["insufficient_training_data"]}
+
+    try:
+        from sklearn.impute import SimpleImputer
+        from sklearn.pipeline import make_pipeline
+        from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier
+    except ImportError:
+        return {"models": {}, "samples": len(parsed_features),
+                "unavailable": ["scikit-learn"]}
+
+    def candidates_for(target):
+        models = {
+            "sklearn_extra_trees": make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                ExtraTreesClassifier(n_estimators=250, min_samples_leaf=3,
+                                     max_features=0.85, class_weight="balanced",
+                                     n_jobs=-1, random_state=43),
+            ),
+            "sklearn_hist_gradient_boosting": make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                HistGradientBoostingClassifier(max_iter=180, learning_rate=0.05,
+                                               max_leaf_nodes=15, l2_regularization=2.0,
+                                               random_state=43),
+            ),
+        }
+        try:
+            from xgboost import XGBClassifier
+            models["xgboost"] = make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                XGBClassifier(n_estimators=220, max_depth=4, learning_rate=0.04,
+                              subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
+                              eval_metric="logloss", n_jobs=-1, random_state=43),
+            )
+        except ImportError:
+            pass
+        try:
+            from lightgbm import LGBMClassifier
+            models["lightgbm"] = make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                LGBMClassifier(n_estimators=220, learning_rate=0.04, num_leaves=15,
+                               class_weight="balanced", verbosity=-1, n_jobs=-1,
+                               random_state=43),
+            )
+        except ImportError:
+            pass
+        try:
+            from catboost import CatBoostClassifier
+            models["catboost"] = make_pipeline(
+                SimpleImputer(strategy="median", add_indicator=True),
+                CatBoostClassifier(iterations=220, depth=5, learning_rate=0.045,
+                                   loss_function="Logloss", verbose=False,
+                                   allow_writing_files=False, random_seed=43,
+                                   thread_count=-1),
+            )
+        except ImportError:
+            pass
+        return models
+
+    fitted, unavailable = {}, []
+    for target, labeler in BINARY_TARGETS.items():
+        labels = [labeler(home, away) for home, away in scorelines]
+        positives = sum(labels)
+        if positives < 10 or len(labels) - positives < 10:
+            unavailable.append(target + ":insufficient_class_coverage")
+            continue
+        target_models = {}
+        for name, estimator in candidates_for(target).items():
+            try:
+                estimator.fit(parsed_features, labels)
+                target_models[name] = estimator
+            except Exception:
+                unavailable.append(target + ":" + name + ":fit_failed")
+        fitted[target] = target_models
+    return {"models": fitted, "samples": len(parsed_features), "unavailable": unavailable}
+
+
+def predict_framework_market_candidates(bundle, features):
+    """Return averaged event probabilities for independent goal/BTTS candidates."""
+    if not bundle or not bundle.get("models"):
+        return {}
+    row = []
+    for name in FEATURE_NAMES:
+        value = (features or {}).get(name)
+        try:
+            row.append(float(value) if value is not None else None)
+        except (TypeError, ValueError, OverflowError):
+            row.append(None)
+    output = {}
+    for target, models in bundle["models"].items():
+        probabilities = []
+        for estimator in models.values():
+            try:
+                raw = estimator.predict_proba([row])[0]
+                classes = estimator[-1].classes_
+                probability = next((float(p) for cls, p in zip(classes, raw) if int(cls) == 1), 0.0)
+                probabilities.append(max(0.0, min(1.0, probability)))
+            except Exception:
+                continue
+        if probabilities:
+            output[target] = sum(probabilities) / len(probabilities)
+    return output
