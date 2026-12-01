@@ -3853,6 +3853,7 @@ class MainWindow(QMainWindow):
             f"Matches evaluated: {self.backtest_evaluated_card.value_label.text()}",
             f"1X2 accuracy: {self.backtest_accuracy_card.value_label.text()}",
             f"Skipped matches: {self.backtest_skipped_card.value_label.text()}",
+            f"Execution time: {getattr(self, 'backtest_execution_seconds', 'not available')}",
             self.backtest_comparison.text(),
             self.backtest_score_summary.text(),
             self.backtest_comp_summary.text(),
@@ -3925,6 +3926,7 @@ class MainWindow(QMainWindow):
 
     def display_historical_backtest(self, result):
         self.backtest_chunk_index = 0
+        self.backtest_execution_seconds = f"{float(result.get('execution_seconds', 0.0)):.2f} seconds"
         self.backtest_source_card.value_label.setText(str(result.get("source_completed_matches", 0)))
         self.backtest_evaluated_card.value_label.setText(str(result.get("evaluated_matches", 0)))
         self.backtest_skipped_card.value_label.setText(str(result.get("skipped_insufficient_history", 0)))
@@ -3978,7 +3980,7 @@ class MainWindow(QMainWindow):
             "The three explicitly named AI audit rows below share this exact fixture count; compare them with one another, not the general Ensemble row."
         )
         self.backtest_status.setText(
-            f"Completed: {result['evaluated_matches']:,} historical matches evaluated from {result['from_year']} onward. "
+            f"Completed in {self.backtest_execution_seconds}: {result['evaluated_matches']:,} historical matches evaluated from {result['from_year']} onward. "
             f"Corner market selections graded: {result.get('corner_market_predictions', 0):,}. "
             f"Pre-match calibration covers 1X2, goals, BTTS and corner markets using earlier dates only "
             f"({result.get('market_calibration', {}).get('minimum_prior_samples', 30)} prior same-bin samples required; "
