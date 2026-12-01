@@ -426,3 +426,41 @@ def predict_framework_corner_candidates(bundle, features):
         if probabilities:
             output[target] = sum(probabilities) / len(probabilities)
     return output
+
+
+
+def framework_model_diagnostics(bundle, top_features=6):
+    """Summarize trained framework families and supported tree feature importances."""
+    if not bundle:
+        return {"samples": 0, "models": [], "unavailable": ["not_trained"],
+                "feature_importance": {}}
+    importance_by_model = {}
+    for name, pipeline in bundle.get("models", {}).items():
+        try:
+            estimator = pipeline[-1]
+            importances = getattr(estimator, "feature_importances_", None)
+            if importances is None:
+                continue
+            try:
+                feature_names = list(pipeline[0].get_feature_names_out(FEATURE_NAMES))
+            except Exception:
+                feature_names = list(FEATURE_NAMES)
+            if len(feature_names) != len(importances):
+                continue
+            ranked = sorted(
+                zip(feature_names, (float(value) for value in importances)),
+                key=lambda item: item[1], reverse=True,
+            )[:max(1, int(top_features))]
+            importance_by_model[name] = [
+                {"feature": feature, "importance": importance}
+                for feature, importance in ranked
+            ]
+        except Exception:
+            continue
+    return {
+        "samples": int(bundle.get("samples", 0)),
+        "class_counts": list(bundle.get("class_counts", [])),
+        "models": sorted(bundle.get("models", {}).keys()),
+        "unavailable": list(bundle.get("unavailable", [])),
+        "feature_importance": importance_by_model,
+    }
