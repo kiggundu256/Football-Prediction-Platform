@@ -83,6 +83,49 @@ class MachineLearningTests(unittest.TestCase):
             self.assertGreater(features["away_xg"], 0)
             self.assertEqual((rows[0][1], rows[0][2]), (1, 1))
 
+
+    def test_historical_training_elo_isolated_by_country_and_league(self):
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from machine_learning import build_historical_training_rows
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "history.db"
+            db = sqlite3.connect(path)
+            db.execute("""CREATE TABLE historical_matches (
+                fixture_id INTEGER PRIMARY KEY, match_date TEXT, competition TEXT,
+                country TEXT, league_id INTEGER, home_team_id INTEGER, away_team_id INTEGER,
+                home_team TEXT, away_team TEXT, home_goals INTEGER, away_goals INTEGER,
+                status TEXT
+            )""")
+            fixture_id = 1
+            for index in range(5):
+                date = f"2020-03-{index + 1:02d}"
+                db.execute("""INSERT INTO historical_matches VALUES
+                    (?, ?, 'Premier League', 'Portugal', 39, NULL, NULL,
+                     'Portugal Club', 'Portugal Rival', 4, 0, 'FT')""", (fixture_id, date))
+                fixture_id += 1
+                db.execute("""INSERT INTO historical_matches VALUES
+                    (?, ?, 'Premier League', 'Greece', 39, NULL, NULL,
+                     'Greece Club', 'Greece Rival', 0, 4, 'FT')""", (fixture_id, date))
+                fixture_id += 1
+            db.execute("""INSERT INTO historical_matches VALUES
+                (?, '2020-03-06', 'Premier League', 'Portugal', 39, NULL, NULL,
+                 'Portugal Club', 'Portugal Rival', 1, 0, 'FT')""", (fixture_id,))
+            fixture_id += 1
+            db.execute("""INSERT INTO historical_matches VALUES
+                (?, '2020-03-06', 'Premier League', 'Greece', 39, NULL, NULL,
+                 'Greece Club', 'Greece Rival', 0, 1, 'FT')""", (fixture_id,))
+            db.commit()
+            db.close()
+
+            rows = build_historical_training_rows(path, from_year=2020, minimum_history=5)
+            self.assertEqual(len(rows), 2)
+            by_outcome = [json.loads(row[0]) for row in rows]
+            self.assertGreater(by_outcome[0]["elo_difference"], 0.0)
+            self.assertLess(by_outcome[1]["elo_difference"], 0.0)
+
     def test_historical_training_rows_withhold_same_day_results(self):
         import sqlite3
         import tempfile
