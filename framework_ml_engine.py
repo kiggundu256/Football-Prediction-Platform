@@ -176,7 +176,6 @@ BINARY_TARGETS = {
 
 def train_framework_market_candidates(records, minimum_samples=200):
     """Train independent framework classifiers for goals and BTTS markets."""
-    matrix, _ = _records_to_matrix(records)
     parsed_features, scorelines = [], []
     for raw_features, home_goals, away_goals in records:
         try:
