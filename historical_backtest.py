@@ -747,7 +747,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             score_history["scores"][(actual_home, actual_away)] += 1
 
         for row in day_rows:
-            home_key, away_key = _team_key(row["home_team"]), _team_key(row["away_team"])
+            home_key, away_key = _team_key(row["home_team"], row["country"]), _team_key(row["away_team"], row["country"])
             if not home_key or not away_key or home_key == away_key:
                 continue
             match_metrics = extract_match_team_metrics(
