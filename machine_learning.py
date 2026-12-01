@@ -257,7 +257,7 @@ def build_historical_training_rows(database_path, from_year=2020,
                 str(country or "").strip(), str(league_id or "").strip(),
                 str(competition or "Unknown").strip(),
             )
-            home_key, away_key = team_key(home_team), team_key(away_team)
+            home_key, away_key = team_key(home_team, country), team_key(away_team, country)
             if not home_key or not away_key or home_key == away_key:
                 continue
             metrics = extract_match_team_metrics(stats_json, home_id, away_id)
