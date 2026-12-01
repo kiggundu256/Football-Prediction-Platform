@@ -27,7 +27,7 @@ from api_football import (
 from corners_engine import predict_corner_markets
 from model_ensemble import predict_ensemble
 from elo_rating import build_pre_match_elo_ratings
-from machine_learning import build_model_features, build_historical_training_rows, train_outcome_model, predict_outcome
+from machine_learning import (build_model_features, build_historical_training_rows, train_outcome_model, predict_outcome, build_pre_match_competition_features)
 from framework_ml_engine import (train_framework_candidates, predict_framework_candidates, train_framework_market_candidates, predict_framework_market_candidates, train_framework_corner_candidates, predict_framework_corner_candidates)
 from advanced_metrics import build_pre_match_advanced_features
 from fixture_intelligence import summarize_injuries, summarize_lineups
@@ -2891,11 +2891,18 @@ class MainWindow(QMainWindow):
         advanced_features = build_pre_match_advanced_features(
             self.store.path, fixture_date, home_id, away_id, home_name, away_name,
         )
+        competition_features = build_pre_match_competition_features(
+            self.store.path, fixture_date,
+            league_id=fixture_league.get("id"),
+            country=fixture_league.get("country"),
+            competition_name=competition_name,
+        )
         model_features = build_model_features(
             hr, ar, home_xg_seed, away_xg_seed,
             elo_home_rating=elo_ratings["home"],
             elo_away_rating=elo_ratings["away"],
             advanced_features=advanced_features,
+            competition_features=competition_features,
         )
         if automatic_scan and scan_context is not None:
             if not scan_context["training_loaded"]:
