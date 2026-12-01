@@ -14,6 +14,7 @@ from corners_engine import predict_corner_markets
 from machine_learning import (BASE_FEATURE_NAMES, FEATURE_NAMES, build_model_features, predict_outcome, train_outcome_model, train_binary_market_model, predict_binary_market, BINARY_MARKET_TARGETS)
 from elo_rating import EloRatingSystem
 from advanced_metrics import extract_match_team_metrics, build_match_advanced_features, METRIC_KEYS
+from framework_ml_engine import (train_framework_candidates, predict_framework_candidates, train_framework_market_candidates, predict_framework_market_candidates, train_framework_corner_candidates, predict_framework_corner_candidates)
 
 
 def _team_key(name, country=None):
@@ -286,6 +287,12 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
     }
     binary_market_retrain_count = 0
     binary_market_last_training_total = 0
+    framework_ml_models = None
+    framework_market_models = None
+    framework_corner_models = None
+    framework_corner_training_rows = []
+    framework_last_training_total = 0
+    framework_audit_stats = defaultdict(lambda: {"matches": 0, "correct": 0, "brier_sum": 0.0, "log_loss_sum": 0.0, "production_brier_sum": 0.0, "production_log_loss_sum": 0.0})
     calibration_samples = defaultdict(list)
     raw_calibration_samples = defaultdict(list)
     # Running raw-probability-bin counts avoid rescanning every prior match.
@@ -345,7 +352,16 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 if trained_binary:
                     binary_market_last_training_total = ml_total_training_examples
                     binary_market_retrain_count += 1
+            if (not framework_ml_models or
+                    ml_total_training_examples - framework_last_training_total >= 2000):
+                framework_ml_models = train_framework_candidates(ml_training_rows, minimum_samples=200)
+                framework_market_models = train_framework_market_candidates(ml_training_rows, minimum_samples=200)
+                framework_corner_models = train_framework_corner_candidates(
+                    framework_corner_training_rows, minimum_samples=150
+                )
+                framework_last_training_total = ml_total_training_examples
         pending_ml_training_rows = []
+        pending_framework_corner_rows = []
         pending_market_calibration = defaultdict(list)
         # All forecasts for this date must use Elo ratings from earlier dates only.
         for row in day_rows:
@@ -401,7 +417,18 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 advanced_features=advanced_features,
                 competition_features=competition_features,
             )
-            pending_ml_training_rows.append((json.dumps(ml_features, sort_keys=True), actual_home, actual_away))
+            feature_json = json.dumps(ml_features, sort_keys=True)
+            pending_ml_training_rows.append((feature_json, actual_home, actual_away))
+            observed_corner_metrics = extract_match_team_metrics(
+                row["stats_json"], row["home_team_id"], row["away_team_id"]
+            )
+            observed_home_corners = observed_corner_metrics["home"].get("corners")
+            observed_away_corners = observed_corner_metrics["away"].get("corners")
+            if observed_home_corners is not None and observed_away_corners is not None:
+                pending_framework_corner_rows.append((
+                    feature_json, actual_home, actual_away,
+                    observed_home_corners, observed_away_corners,
+                ))
             binary_target_events = {
                 "over_1_5": (float(markets["over"]["1.5"]), actual_home + actual_away > 1.5),
                 "over_2_5": (float(markets["over"]["2.5"]), actual_home + actual_away > 2.5),
@@ -428,6 +455,50 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 delta = (ml_probability - observed) ** 2 - (production_probability - observed) ** 2
                 stats["paired_delta_sum"] += delta
                 stats["paired_delta_sq_sum"] += delta * delta
+            if framework_ml_models and framework_ml_models.get("models"):
+                framework_probabilities = predict_framework_candidates(framework_ml_models, ml_features)
+                if framework_probabilities:
+                    framework_keys = ("home_win", "draw", "away_win")
+                    framework_values = [max(1e-12, float(framework_probabilities[key])) for key in framework_keys]
+                    framework_total = sum(framework_values)
+                    framework_values = [value / framework_total for value in framework_values]
+                    framework_actual = 0 if actual_home > actual_away else (2 if actual_home < actual_away else 1)
+                    framework_vector = [1.0 if index == framework_actual else 0.0 for index in range(3)]
+                    framework_brier = sum((framework_values[index] - framework_vector[index]) ** 2 for index in range(3)) / 3.0
+                    framework_loss = -log(max(framework_values[framework_actual], 1e-15))
+                    production_values = [max(1e-12, float(forecast["markets"][key])) for key in framework_keys]
+                    production_total = sum(production_values)
+                    production_values = [value / production_total for value in production_values]
+                    production_brier = sum((production_values[index] - framework_vector[index]) ** 2 for index in range(3)) / 3.0
+                    production_loss = -log(max(production_values[framework_actual], 1e-15))
+                    stats = framework_audit_stats["1X2 framework ensemble"]
+                    stats["matches"] += 1
+                    stats["correct"] += int(max(range(3), key=lambda index: framework_values[index]) == framework_actual)
+                    stats["brier_sum"] += framework_brier
+                    stats["log_loss_sum"] += framework_loss
+                    stats["production_brier_sum"] += production_brier
+                    stats["production_log_loss_sum"] += production_loss
+            if framework_market_models and framework_market_models.get("models"):
+                candidate_market_probabilities = predict_framework_market_candidates(framework_market_models, ml_features)
+                market_targets = {
+                    "over_1_5": (float(forecast["markets"]["over"]["1.5"]), actual_home + actual_away > 1.5),
+                    "over_2_5": (float(forecast["markets"]["over"]["2.5"]), actual_home + actual_away > 2.5),
+                    "over_3_5": (float(forecast["markets"]["over"]["3.5"]), actual_home + actual_away > 3.5),
+                    "btts_yes": (float(forecast["markets"]["btts_yes"]), actual_home > 0 and actual_away > 0),
+                }
+                for target, probability in candidate_market_probabilities.items():
+                    if target not in market_targets:
+                        continue
+                    production_probability, actual_event = market_targets[target]
+                    candidate_probability = max(0.0, min(1.0, float(probability)))
+                    observed = float(bool(actual_event))
+                    stats = framework_audit_stats[target]
+                    stats["matches"] += 1
+                    stats["correct"] += int((candidate_probability >= 0.5) == bool(actual_event))
+                    stats["brier_sum"] += (candidate_probability - observed) ** 2
+                    stats["log_loss_sum"] += -(observed * log(max(candidate_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - candidate_probability, 1e-12)))
+                    stats["production_brier_sum"] += (production_probability - observed) ** 2
+                    stats["production_log_loss_sum"] += -(observed * log(max(production_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - production_probability, 1e-12)))
             if ml_models:
                 ml_keys = ("home_win", "draw", "away_win")
                 goal_probs = forecast["goal_model"]
@@ -748,6 +819,9 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     add_baseline_event(f"{prefix} Under {line}", not actual_over)
 
         ml_training_rows.extend(pending_ml_training_rows)
+        framework_corner_training_rows.extend(pending_framework_corner_rows)
+        if len(framework_corner_training_rows) > 4000:
+            framework_corner_training_rows = framework_corner_training_rows[-4000:]
         ml_total_training_examples += len(pending_ml_training_rows)
         if len(ml_training_rows) > 4000:
             ml_training_rows = ml_training_rows[-4000:]
