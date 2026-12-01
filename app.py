@@ -3357,10 +3357,7 @@ class MainWindow(QMainWindow):
                 f"Confidence band: {quality.get('confidence_band', 'Not assessed')}\\n"
                 f"Trained local ML: {'Active' if quality.get('trained_ml_model') else 'Not active'}\\n"
                 f"Framework 1X2 candidates: {', '.join(quality.get('framework_ml_candidates', [])) or 'Unavailable'}\\n"
-                f"Framework goal/BTTS candidates: " + "; ".join(
-                    f"{target}: {', '.join(names)}"
-                    for target, names in quality.get("framework_market_candidates", {}).items()
-                ) + "\\n"
+                f"Framework goal/BTTS candidates: {'; '.join(f'{target}: {', '.join(names)}' for target, names in quality.get('framework_market_candidates', {}).items())}\\n"
                 f"Framework corner candidates: {', '.join(quality.get('framework_corner_candidates', [])) or 'Unavailable'}\\n"
                 f"Framework models promoted to production: No — awaiting walk-forward audit\\n"
                 f"Training data: {getattr(self.store, 'training_data_report', {}).get('source', 'Not loaded')}\\n"
