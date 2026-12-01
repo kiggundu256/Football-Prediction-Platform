@@ -239,6 +239,13 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
               AND trim(COALESCE(away_team,'')) != ''
             ORDER BY match_date ASC, fixture_id ASC
         """, (f"{int(from_year):04d}-01-01",)).fetchall()
+        source_latest_updated_at = db.execute("""
+            SELECT MAX(updated_at_utc) FROM historical_matches
+            WHERE match_date >= ? AND status IN ('FT','AET','PEN')
+              AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+              AND trim(COALESCE(home_team,'')) != ''
+              AND trim(COALESCE(away_team,'')) != ''
+        """, (f"{int(from_year):04d}-01-01",)).fetchone()[0]
     finally:
         db.close()
 
@@ -1054,6 +1061,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         "from_year": int(from_year), "minimum_history": int(minimum_history),
         "source_completed_matches": len(rows),
         "source_latest_match_date": source_latest_match_date,
+        "source_latest_updated_at": source_latest_updated_at,
         "live_calibration_profile": live_calibration_profile,
         "competition_diagnostics": competition_diagnostics,
         "evaluated_matches": evaluated,
