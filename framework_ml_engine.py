@@ -6,21 +6,7 @@ probabilities until a later leakage-safe walk-forward audit explicitly promotes 
 """
 import json
 
-FEATURE_NAMES = (
-    "home_xg", "away_xg", "home_points_per_game", "away_points_per_game",
-    "home_goal_difference", "away_goal_difference", "elo_difference",
-    "elo_expected_home_score",
-) + tuple(
-    f"{side}_{metric}_{suffix}"
-    for side in ("home", "away")
-    for metric in ("xg", "shots", "shots_on_target", "possession", "fouls",
-                   "yellow_cards", "red_cards", "corners")
-    for suffix in ("for_avg", "against_avg", "samples")
-) + (
-    "competition_home_goal_avg", "competition_away_goal_avg",
-    "competition_draw_rate", "competition_home_win_rate",
-    "competition_away_win_rate", "competition_sample_count",
-)
+from machine_learning import FEATURE_NAMES
 CLASS_NAMES = ("home_win", "draw", "away_win")
 
 
