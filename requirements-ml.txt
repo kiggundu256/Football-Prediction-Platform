@@ -1,0 +1,7 @@
+# Optional advanced ML stack. Install with: python -m pip install -r requirements-ml.txt
+# Core desktop dependencies remain in requirements.txt.
+-r requirements.txt
+scikit-learn>=1.5,<2
+xgboost>=2.1,<4
+lightgbm>=4.5,<5
+catboost>=1.2,<2
