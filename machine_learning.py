@@ -173,7 +173,8 @@ def predict_outcome(model, features):
 
 
 def build_historical_training_rows(database_path, from_year=2020,
-                                   minimum_history=5, max_samples=4000):
+                                   minimum_history=5, max_samples=4000,
+                                   include_market_targets=False):
     """Build same-day-safe training examples with prior-date Elo and observed advanced metrics."""
     import json
     from advanced_metrics import extract_match_team_metrics, build_match_advanced_features
@@ -247,7 +248,16 @@ def build_historical_training_rows(database_path, from_year=2020,
                 elo_away_rating=elo.rating(competition_identity, away_team),
                 advanced_features=advanced,
             )
-            pending.append((json.dumps(features, sort_keys=True), int(hg), int(ag)))
+            if include_market_targets:
+                observed_metrics = extract_match_team_metrics(stats_json, home_id, away_id)
+                home_corners = observed_metrics["home"].get("corners")
+                away_corners = observed_metrics["away"].get("corners")
+                pending.append((
+                    json.dumps(features, sort_keys=True), int(hg), int(ag),
+                    home_corners, away_corners,
+                ))
+            else:
+                pending.append((json.dumps(features, sort_keys=True), int(hg), int(ag)))
 
         training.extend(pending)
         # All fixtures on the date are featurized before any same-day result updates history/Elo.
