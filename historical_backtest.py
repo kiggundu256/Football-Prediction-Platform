@@ -711,6 +711,35 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                         home_corner_profile[0], home_corner_profile[1],
                         away_corner_profile[0], away_corner_profile[1],
                     )
+                    if framework_corner_models and framework_corner_models.get("models"):
+                        corner_candidate_probabilities = predict_framework_corner_candidates(
+                            framework_corner_models, ml_features
+                        )
+                        corner_targets = {
+                            "total_corners_over_7_5": (float(corner_forecast["over"]["7.5"]), float(home_corners) + float(away_corners) > 7.5),
+                            "total_corners_over_8_5": (float(corner_forecast["over"]["8.5"]), float(home_corners) + float(away_corners) > 8.5),
+                            "total_corners_over_9_5": (float(corner_forecast["over"]["9.5"]), float(home_corners) + float(away_corners) > 9.5),
+                            "total_corners_over_10_5": (float(corner_forecast["over"]["10.5"]), float(home_corners) + float(away_corners) > 10.5),
+                            "home_corners_over_3_5": (float(corner_forecast["home_over"]["3.5"]), float(home_corners) > 3.5),
+                            "home_corners_over_4_5": (float(corner_forecast["home_over"]["4.5"]), float(home_corners) > 4.5),
+                            "home_corners_over_5_5": (float(corner_forecast["home_over"]["5.5"]), float(home_corners) > 5.5),
+                            "away_corners_over_3_5": (float(corner_forecast["away_over"]["3.5"]), float(away_corners) > 3.5),
+                            "away_corners_over_4_5": (float(corner_forecast["away_over"]["4.5"]), float(away_corners) > 4.5),
+                            "away_corners_over_5_5": (float(corner_forecast["away_over"]["5.5"]), float(away_corners) > 5.5),
+                        }
+                        for target, candidate_probability in corner_candidate_probabilities.items():
+                            if target not in corner_targets:
+                                continue
+                            production_probability, actual_event = corner_targets[target]
+                            candidate_probability = max(0.0, min(1.0, float(candidate_probability)))
+                            observed = float(bool(actual_event))
+                            stats = framework_audit_stats[target]
+                            stats["matches"] += 1
+                            stats["correct"] += int((candidate_probability >= 0.5) == bool(actual_event))
+                            stats["brier_sum"] += (candidate_probability - observed) ** 2
+                            stats["log_loss_sum"] += -(observed * log(max(candidate_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - candidate_probability, 1e-12)))
+                            stats["production_brier_sum"] += (production_probability - observed) ** 2
+                            stats["production_log_loss_sum"] += -(observed * log(max(production_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - production_probability, 1e-12)))
                     actual_total_corners = float(home_corners) + float(away_corners)
                     for line in (7.5, 8.5, 9.5, 10.5, 11.5):
                         raw_probability = float(corner_forecast["over"][str(float(line))])
@@ -1089,6 +1118,28 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     "ml_accuracy": item["ml_correct"] / item["matches"] if item["matches"] else None,
                     "sample_size_status": "LOW SAMPLE — do not rely" if item["matches"] < 30 else "CAUTION — limited evidence" if item["matches"] < 100 else "ADEQUATE SAMPLE",
                 } for target, item in sorted(binary_market_stats.items())
+            },
+        },
+        "framework_ml_walk_forward": {
+            "status": "Evaluated" if any(item["matches"] for item in framework_audit_stats.values()) else "Insufficient prior framework training data or optional packages unavailable",
+            "production_promotion_enabled": False,
+            "training_examples_available_at_end": ml_total_training_examples,
+            "training_examples_used": min(4000, ml_total_training_examples),
+            "retraining_policy": "Framework candidate bundles are frozen per calendar date and refit after each additional 2,000 prior-date training examples. Corner models use only rows with observed paired corner counts.",
+            "leakage_control": "Same-day fixtures are forecast before that date's results are appended to the 1X2, goals, BTTS and corner training datasets.",
+            "promotion_rule": "Framework candidates remain experimental until a sufficiently large paired walk-forward cohort improves both Brier score and log loss without material accuracy regression.",
+            "markets": {
+                name: {
+                    "matches": item["matches"],
+                    "accuracy": item["correct"] / item["matches"] if item["matches"] else None,
+                    "framework_brier_score": item["brier_sum"] / item["matches"] if item["matches"] else None,
+                    "production_brier_score": item["production_brier_sum"] / item["matches"] if item["matches"] else None,
+                    "framework_log_loss": item["log_loss_sum"] / item["matches"] if item["matches"] else None,
+                    "production_log_loss": item["production_log_loss_sum"] / item["matches"] if item["matches"] else None,
+                    "brier_delta_vs_production": (item["brier_sum"] - item["production_brier_sum"]) / item["matches"] if item["matches"] else None,
+                    "log_loss_delta_vs_production": (item["log_loss_sum"] - item["production_log_loss_sum"]) / item["matches"] if item["matches"] else None,
+                    "promotion_eligible": item["matches"] >= 500,
+                } for name, item in sorted(framework_audit_stats.items())
             },
         },
         "ml_walk_forward": {
