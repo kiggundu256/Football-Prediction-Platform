@@ -358,9 +358,13 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 skipped_insufficient_history += 1
                 continue
 
-            competition_name = str(row["competition"] or "Unknown")
-            home_elo = elo.rating(competition_name, row["home_team"])
-            away_elo = elo.rating(competition_name, row["away_team"])
+            competition_identity = (
+                str(row["country"] or "").strip(),
+                str(row["league_id"] or "").strip(),
+                str(row["competition"] or "Unknown").strip(),
+            )
+            home_elo = elo.rating(competition_identity, row["home_team"])
+            away_elo = elo.rating(competition_identity, row["away_team"])
             try:
                 forecast = predict_ensemble(
                     home_profile, away_profile,
@@ -656,8 +660,13 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         # This prevents one fixture's result from affecting another fixture's
         # pre-match rating when multiple fixtures share a calendar date.
         for row in day_rows:
+            competition_identity = (
+                str(row["country"] or "").strip(),
+                str(row["league_id"] or "").strip(),
+                str(row["competition"] or "Unknown").strip(),
+            )
             elo.update(
-                str(row["competition"] or "Unknown"),
+                competition_identity,
                 row["home_team"], row["away_team"],
                 int(row["home_goals"]), int(row["away_goals"]),
             )
