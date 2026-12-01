@@ -3001,6 +3001,54 @@ class MainWindow(QMainWindow):
         )
         home_xg, away_xg = ensemble["home_xg"], ensemble["away_xg"]
         markets = ensemble["markets"]
+        framework_promotion_applied = False
+        governance_profile = self.store.get_provider_cache("framework_model_governance")
+        champion_decision = (governance_profile or {}).get("one_x_two_champion_decision", {})
+        if (
+            framework_probabilities
+            and champion_decision.get("promoted")
+            and governance_profile.get("from_year") == 2020
+            and governance_profile.get("minimum_history") == 5
+        ):
+            try:
+                with sqlite3.connect(self.store.path) as snapshot_db:
+                    snapshot = snapshot_db.execute(
+                        """SELECT COUNT(*), MAX(match_date) FROM historical_matches
+                        WHERE match_date >= '2020-01-01'
+                          AND status IN ('FT','AET','PEN')
+                          AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+                          AND trim(COALESCE(home_team,'')) != ''
+                          AND trim(COALESCE(away_team,'')) != ''"""
+                    ).fetchone()
+                snapshot_matches, snapshot_latest_date = int(snapshot[0]), snapshot[1]
+                profile_is_current = (
+                    snapshot_matches == int(governance_profile.get("source_completed_matches", -1))
+                    and snapshot_latest_date == governance_profile.get("source_latest_match_date")
+                )
+                if profile_is_current:
+                    outcome_keys = ("home_win", "draw", "away_win")
+                    production = {key: float(markets[key]) for key in outcome_keys}
+                    selected = champion_decision.get("champion")
+                    if selected == "framework_ensemble":
+                        promoted_probabilities = framework_probabilities
+                    elif selected == "framework_25_percent_blend":
+                        promoted_probabilities = {
+                            key: 0.75 * production[key] + 0.25 * float(framework_probabilities[key])
+                            for key in outcome_keys
+                        }
+                    else:
+                        promoted_probabilities = None
+                    if promoted_probabilities:
+                        total = sum(max(0.0, float(promoted_probabilities[key])) for key in outcome_keys)
+                        if total > 0:
+                            for key in outcome_keys:
+                                markets[key] = max(0.0, float(promoted_probabilities[key])) / total
+                            markets.setdefault("model_components", {})["validated_framework_champion"] = {
+                                key: markets[key] for key in outcome_keys
+                            }
+                            framework_promotion_applied = True
+            except (sqlite3.Error, TypeError, ValueError):
+                framework_promotion_applied = False
         # Framework candidates are visible for model inspection but remain isolated
         # from live probability weights until a leakage-safe walk-forward audit.
         if framework_probabilities:
@@ -3012,7 +3060,7 @@ class MainWindow(QMainWindow):
         markets["model_quality"]["framework_ml_training_samples"] = (
             int(framework_ml.get("samples", 0)) if framework_ml else 0
         )
-        markets["model_quality"]["framework_ml_promoted"] = False
+        markets["model_quality"]["framework_ml_promoted"] = framework_promotion_applied
         markets["model_quality"]["framework_market_candidates"] = {
             target: sorted(models.keys())
             for target, models in (framework_market_ml.get("models", {}).items() if framework_market_ml else [])
@@ -4064,6 +4112,8 @@ class MainWindow(QMainWindow):
                 **framework_governance,
                 "source_completed_matches": result.get("source_completed_matches", 0),
                 "source_latest_match_date": result.get("source_latest_match_date"),
+                "from_year": result.get("from_year", 2020),
+                "minimum_history": result.get("minimum_history", 5),
                 "saved_at_utc": datetime.now(timezone.utc).isoformat(),
             })
 
