@@ -16,9 +16,11 @@ from elo_rating import EloRatingSystem
 from advanced_metrics import extract_match_team_metrics, build_match_advanced_features, METRIC_KEYS
 
 
-def _team_key(name):
+def _team_key(name, country=None):
     import re
-    return re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
+    normalized_country = str(country or "").strip().casefold()
+    normalized_name = re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
+    return (normalized_country, normalized_name)
 
 
 def _profile(history):
@@ -346,7 +348,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         pending_market_calibration = defaultdict(list)
         # All forecasts for this date must use Elo ratings from earlier dates only.
         for row in day_rows:
-            home_key, away_key = _team_key(row["home_team"]), _team_key(row["away_team"])
+            home_key, away_key = _team_key(row["home_team"], row["country"]), _team_key(row["away_team"], row["country"])
             if not home_key or not away_key or home_key == away_key:
                 skipped_insufficient_history += 1
                 continue
