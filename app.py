@@ -3004,6 +3004,7 @@ class MainWindow(QMainWindow):
         framework_promotion_applied = False
         framework_market_promotion_applied = False
         framework_corner_promotion_applied = False
+        framework_governance_current = False
         governance_profile = self.store.get_provider_cache("framework_model_governance")
         champion_decision = (governance_profile or {}).get("one_x_two_champion_decision", {})
         if (
@@ -3029,6 +3030,7 @@ class MainWindow(QMainWindow):
                     and snapshot_latest_updated_at == governance_profile.get("source_latest_updated_at")
                 )
                 if profile_is_current:
+                    framework_governance_current = True
                     outcome_keys = ("home_win", "draw", "away_win")
                     production = {key: float(markets[key]) for key in outcome_keys}
                     selected = champion_decision.get("champion")
@@ -3065,26 +3067,6 @@ class MainWindow(QMainWindow):
                         markets["btts_yes"] = max(0.0, min(1.0, float(framework_market_probabilities["btts_yes"])))
                         markets["btts_no"] = 1.0 - markets["btts_yes"]
                         framework_market_promotion_applied = True
-                    corner_targets = {
-                        "total_corners_over_7_5": ("over", "under", "7.5"),
-                        "total_corners_over_8_5": ("over", "under", "8.5"),
-                        "total_corners_over_9_5": ("over", "under", "9.5"),
-                        "total_corners_over_10_5": ("over", "under", "10.5"),
-                        "home_corners_over_3_5": ("home_over", "home_under", "3.5"),
-                        "home_corners_over_4_5": ("home_over", "home_under", "4.5"),
-                        "home_corners_over_5_5": ("home_over", "home_under", "5.5"),
-                        "away_corners_over_3_5": ("away_over", "away_under", "3.5"),
-                        "away_corners_over_4_5": ("away_over", "away_under", "4.5"),
-                        "away_corners_over_5_5": ("away_over", "away_under", "5.5"),
-                    }
-                    if markets.get("corners"):
-                        for target, (over_key, under_key, line) in corner_targets.items():
-                            audit = market_audits.get(target, {})
-                            if audit.get("promote") and target in framework_corner_probabilities:
-                                probability = max(0.0, min(1.0, float(framework_corner_probabilities[target])))
-                                markets["corners"][over_key][line] = probability
-                                markets["corners"][under_key][line] = 1.0 - probability
-                                framework_corner_promotion_applied = True
             except (sqlite3.Error, TypeError, ValueError):
                 framework_promotion_applied = False
         # Framework candidates are visible for model inspection but remain isolated
@@ -3128,6 +3110,28 @@ class MainWindow(QMainWindow):
                 markets["corner_data_status"] = "Insufficient valid historical corner data"
         else:
             markets["corner_data_status"] = "Not loaded — use Load Match Intelligence first"
+        if framework_governance_current and markets.get("corners") and framework_corner_probabilities:
+            market_audits = governance_profile.get("market_audits", {})
+            corner_targets = {
+                "total_corners_over_7_5": ("over", "under", "7.5"),
+                "total_corners_over_8_5": ("over", "under", "8.5"),
+                "total_corners_over_9_5": ("over", "under", "9.5"),
+                "total_corners_over_10_5": ("over", "under", "10.5"),
+                "home_corners_over_3_5": ("home_over", "home_under", "3.5"),
+                "home_corners_over_4_5": ("home_over", "home_under", "4.5"),
+                "home_corners_over_5_5": ("home_over", "home_under", "5.5"),
+                "away_corners_over_3_5": ("away_over", "away_under", "3.5"),
+                "away_corners_over_4_5": ("away_over", "away_under", "4.5"),
+                "away_corners_over_5_5": ("away_over", "away_under", "5.5"),
+            }
+            for target, (over_key, under_key, line) in corner_targets.items():
+                audit = market_audits.get(target, {})
+                if audit.get("promote") and target in framework_corner_probabilities:
+                    probability = max(0.0, min(1.0, float(framework_corner_probabilities[target])))
+                    markets["corners"][over_key][line] = probability
+                    markets["corners"][under_key][line] = 1.0 - probability
+                    framework_corner_promotion_applied = True
+            markets["model_quality"]["framework_corner_promoted"] = framework_corner_promotion_applied
 
         # Reuse a walk-forward calibration profile only when its source snapshot
         # still matches the local completed-match database.
