@@ -3015,17 +3015,18 @@ class MainWindow(QMainWindow):
             try:
                 with sqlite3.connect(self.store.path) as snapshot_db:
                     snapshot = snapshot_db.execute(
-                        """SELECT COUNT(*), MAX(match_date) FROM historical_matches
+                        """SELECT COUNT(*), MAX(match_date), MAX(updated_at_utc) FROM historical_matches
                         WHERE match_date >= '2020-01-01'
                           AND status IN ('FT','AET','PEN')
                           AND home_goals IS NOT NULL AND away_goals IS NOT NULL
                           AND trim(COALESCE(home_team,'')) != ''
                           AND trim(COALESCE(away_team,'')) != ''"""
                     ).fetchone()
-                snapshot_matches, snapshot_latest_date = int(snapshot[0]), snapshot[1]
+                snapshot_matches, snapshot_latest_date, snapshot_latest_updated_at = int(snapshot[0]), snapshot[1], snapshot[2]
                 profile_is_current = (
                     snapshot_matches == int(governance_profile.get("source_completed_matches", -1))
                     and snapshot_latest_date == governance_profile.get("source_latest_match_date")
+                    and snapshot_latest_updated_at == governance_profile.get("source_latest_updated_at")
                 )
                 if profile_is_current:
                     outcome_keys = ("home_win", "draw", "away_win")
@@ -4149,6 +4150,7 @@ class MainWindow(QMainWindow):
                 **framework_governance,
                 "source_completed_matches": result.get("source_completed_matches", 0),
                 "source_latest_match_date": result.get("source_latest_match_date"),
+                "source_latest_updated_at": result.get("source_latest_updated_at"),
                 "from_year": result.get("from_year", 2020),
                 "minimum_history": result.get("minimum_history", 5),
                 "saved_at_utc": datetime.now(timezone.utc).isoformat(),
