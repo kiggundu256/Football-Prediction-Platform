@@ -1,0 +1,162 @@
+"""Optional framework-backed football outcome candidates.
+
+These models are trained on the same pre-match feature records as the local model.
+They are exposed as experimental candidates only; they do not alter production
+probabilities until a later leakage-safe walk-forward audit explicitly promotes them.
+"""
+import json
+
+FEATURE_NAMES = (
+    "home_xg", "away_xg", "home_points_per_game", "away_points_per_game",
+    "home_goal_difference", "away_goal_difference", "elo_difference",
+    "elo_expected_home_score",
+) + tuple(
+    f"{side}_{metric}_{suffix}"
+    for side in ("home", "away")
+    for metric in ("xg", "shots", "shots_on_target", "possession", "fouls",
+                   "yellow_cards", "red_cards", "corners")
+    for suffix in ("for_avg", "against_avg", "samples")
+)
+CLASS_NAMES = ("home_win", "draw", "away_win")
+
+
+def _records_to_matrix(records):
+    from math import isfinite
+    matrix, labels = [], []
+    for raw_features, home_goals, away_goals in records:
+        if home_goals is None or away_goals is None:
+            continue
+        try:
+            features = json.loads(raw_features) if isinstance(raw_features, str) else raw_features
+            row = []
+            for name in FEATURE_NAMES:
+                value = (features or {}).get(name)
+                try:
+                    number = float(value)
+                    row.append(number if isfinite(number) else None)
+                except (TypeError, ValueError, OverflowError):
+                    row.append(None)
+            label = 0 if int(home_goals) > int(away_goals) else (
+                2 if int(home_goals) < int(away_goals) else 1
+            )
+        except (TypeError, ValueError, KeyError):
+            continue
+        matrix.append(row)
+        labels.append(label)
+    return matrix, labels
+
+
+def train_framework_candidates(records, minimum_samples=200):
+    """Fit available scikit-learn/XGBoost/LightGBM/CatBoost classifiers.
+
+    Missing optional packages are reported, not treated as fatal. A model is
+    retained only when all three outcomes have sufficient training examples.
+    """
+    matrix, labels = _records_to_matrix(records)
+    counts = [labels.count(index) for index in range(3)]
+    if len(matrix) < int(minimum_samples) or min(counts, default=0) < 10:
+        return {"models": {}, "samples": len(matrix), "class_counts": counts,
+                "unavailable": ["insufficient_training_data"]}
+
+    try:
+        from sklearn.impute import SimpleImputer
+        from sklearn.pipeline import make_pipeline
+        from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier, HistGradientBoostingClassifier
+    except ImportError:
+        return {"models": {}, "samples": len(matrix), "class_counts": counts,
+                "unavailable": ["scikit-learn"]}
+
+    candidates = {
+        "sklearn_extra_trees": make_pipeline(
+            SimpleImputer(strategy="median", add_indicator=True),
+            ExtraTreesClassifier(n_estimators=350, min_samples_leaf=3,
+                                 max_features=0.85, class_weight="balanced",
+                                 n_jobs=-1, random_state=42),
+        ),
+        "sklearn_random_forest": make_pipeline(
+            SimpleImputer(strategy="median", add_indicator=True),
+            RandomForestClassifier(n_estimators=350, min_samples_leaf=4,
+                                   max_features=0.85, class_weight="balanced",
+                                   n_jobs=-1, random_state=42),
+        ),
+        "sklearn_hist_gradient_boosting": make_pipeline(
+            SimpleImputer(strategy="median", add_indicator=True),
+            HistGradientBoostingClassifier(max_iter=220, learning_rate=0.045,
+                                           max_leaf_nodes=15, l2_regularization=2.0,
+                                           random_state=42),
+        ),
+    }
+    unavailable = []
+    try:
+        from xgboost import XGBClassifier
+        candidates["xgboost"] = make_pipeline(
+            SimpleImputer(strategy="median", add_indicator=True),
+            XGBClassifier(n_estimators=300, max_depth=4, learning_rate=0.035,
+                          subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
+                          objective="multi:softprob", num_class=3, eval_metric="mlogloss",
+                          n_jobs=-1, random_state=42),
+        )
+    except ImportError:
+        unavailable.append("xgboost")
+    try:
+        from lightgbm import LGBMClassifier
+        candidates["lightgbm"] = make_pipeline(
+            SimpleImputer(strategy="median", add_indicator=True),
+            LGBMClassifier(n_estimators=300, learning_rate=0.035, num_leaves=15,
+                           max_depth=-1, class_weight="balanced", verbosity=-1,
+                           n_jobs=-1, random_state=42),
+        )
+    except ImportError:
+        unavailable.append("lightgbm")
+    try:
+        from catboost import CatBoostClassifier
+        candidates["catboost"] = make_pipeline(
+            SimpleImputer(strategy="median", add_indicator=True),
+            CatBoostClassifier(iterations=300, depth=5, learning_rate=0.04,
+                               loss_function="MultiClass", verbose=False,
+                               allow_writing_files=False, random_seed=42,
+                               thread_count=-1),
+        )
+    except ImportError:
+        unavailable.append("catboost")
+
+    fitted = {}
+    for name, estimator in candidates.items():
+        try:
+            estimator.fit(matrix, labels)
+            fitted[name] = estimator
+        except Exception:
+            unavailable.append(name + ":fit_failed")
+    return {"models": fitted, "samples": len(matrix), "class_counts": counts,
+            "unavailable": unavailable}
+
+
+def predict_framework_candidates(bundle, features):
+    """Return mean probabilities across available framework candidates."""
+    if not bundle or not bundle.get("models"):
+        return None
+    row = []
+    for name in FEATURE_NAMES:
+        value = (features or {}).get(name)
+        try:
+            row.append(float(value) if value is not None else None)
+        except (TypeError, ValueError, OverflowError):
+            row.append(None)
+    probabilities = []
+    for estimator in bundle["models"].values():
+        try:
+            raw = estimator.predict_proba([row])[0]
+            classes = estimator[-1].classes_ if hasattr(estimator, "__getitem__") else estimator.classes_
+            aligned = [0.0, 0.0, 0.0]
+            for class_id, probability in zip(classes, raw):
+                aligned[int(class_id)] = float(probability)
+            total = sum(aligned)
+            if total > 0:
+                probabilities.append([value / total for value in aligned])
+        except Exception:
+            continue
+    if not probabilities:
+        return None
+    averaged = [sum(row[index] for row in probabilities) / len(probabilities)
+                for index in range(3)]
+    return {name: averaged[index] for index, name in enumerate(CLASS_NAMES)}
