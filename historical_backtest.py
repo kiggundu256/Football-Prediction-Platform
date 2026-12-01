@@ -433,11 +433,10 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             )
             observed_home_corners = observed_corner_metrics["home"].get("corners")
             observed_away_corners = observed_corner_metrics["away"].get("corners")
-            if observed_home_corners is not None and observed_away_corners is not None:
-                pending_framework_corner_rows.append((
-                    feature_json, actual_home, actual_away,
-                    observed_home_corners, observed_away_corners,
-                ))
+            pending_framework_corner_rows.append((
+                feature_json, actual_home, actual_away,
+                observed_home_corners, observed_away_corners,
+            ))
             binary_target_events = {
                 "over_1_5": (float(markets["over"]["1.5"]), actual_home + actual_away > 1.5),
                 "over_2_5": (float(markets["over"]["2.5"]), actual_home + actual_away > 2.5),
