@@ -457,6 +457,15 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 delta = (ml_probability - observed) ** 2 - (production_probability - observed) ** 2
                 stats["paired_delta_sum"] += delta
                 stats["paired_delta_sq_sum"] += delta * delta
+            framework_keys = ("home_win", "draw", "away_win")
+            framework_actual = 0 if actual_home > actual_away else (2 if actual_home < actual_away else 1)
+            production_values = [max(1e-12, float(forecast["markets"][key])) for key in framework_keys]
+            production_total = sum(production_values)
+            production_values = [value / production_total for value in production_values]
+            framework_paired_records["1X2"]["baseline"].append({
+                "fixture_id": row["fixture_id"], "actual": framework_actual,
+                "probabilities": production_values,
+            })
             if framework_ml_models and framework_ml_models.get("models"):
                 framework_probabilities = predict_framework_candidates(framework_ml_models, ml_features)
                 if framework_probabilities:
@@ -468,9 +477,6 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     framework_vector = [1.0 if index == framework_actual else 0.0 for index in range(3)]
                     framework_brier = sum((framework_values[index] - framework_vector[index]) ** 2 for index in range(3)) / 3.0
                     framework_loss = -log(max(framework_values[framework_actual], 1e-15))
-                    production_values = [max(1e-12, float(forecast["markets"][key])) for key in framework_keys]
-                    production_total = sum(production_values)
-                    production_values = [value / production_total for value in production_values]
                     production_brier = sum((production_values[index] - framework_vector[index]) ** 2 for index in range(3)) / 3.0
                     production_loss = -log(max(production_values[framework_actual], 1e-15))
                     stats = framework_audit_stats["1X2 framework ensemble"]
@@ -480,22 +486,23 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     stats["log_loss_sum"] += framework_loss
                     stats["production_brier_sum"] += production_brier
                     stats["production_log_loss_sum"] += production_loss
-                    framework_paired_records["1X2"]["baseline"].append({
-                        "fixture_id": row["fixture_id"], "actual": framework_actual,
-                        "probabilities": production_values,
-                    })
                     framework_paired_records["1X2"]["candidate"].append({
                         "fixture_id": row["fixture_id"], "actual": framework_actual,
                         "probabilities": framework_values,
                     })
+            market_targets = {
+                "over_1_5": (float(forecast["markets"]["over"]["1.5"]), actual_home + actual_away > 1.5),
+                "over_2_5": (float(forecast["markets"]["over"]["2.5"]), actual_home + actual_away > 2.5),
+                "over_3_5": (float(forecast["markets"]["over"]["3.5"]), actual_home + actual_away > 3.5),
+                "btts_yes": (float(forecast["markets"]["btts_yes"]), actual_home > 0 and actual_away > 0),
+            }
+            for target, (production_probability, actual_event) in market_targets.items():
+                framework_paired_records[target]["baseline"].append({
+                    "fixture_id": row["fixture_id"], "actual": actual_event,
+                    "probability": production_probability,
+                })
             if framework_market_models and framework_market_models.get("models"):
                 candidate_market_probabilities = predict_framework_market_candidates(framework_market_models, ml_features)
-                market_targets = {
-                    "over_1_5": (float(forecast["markets"]["over"]["1.5"]), actual_home + actual_away > 1.5),
-                    "over_2_5": (float(forecast["markets"]["over"]["2.5"]), actual_home + actual_away > 2.5),
-                    "over_3_5": (float(forecast["markets"]["over"]["3.5"]), actual_home + actual_away > 3.5),
-                    "btts_yes": (float(forecast["markets"]["btts_yes"]), actual_home > 0 and actual_away > 0),
-                }
                 for target, probability in candidate_market_probabilities.items():
                     if target not in market_targets:
                         continue
@@ -509,10 +516,6 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     stats["log_loss_sum"] += -(observed * log(max(candidate_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - candidate_probability, 1e-12)))
                     stats["production_brier_sum"] += (production_probability - observed) ** 2
                     stats["production_log_loss_sum"] += -(observed * log(max(production_probability, 1e-12)) + (1.0 - observed) * log(max(1.0 - production_probability, 1e-12)))
-                    framework_paired_records[target]["baseline"].append({
-                        "fixture_id": row["fixture_id"], "actual": actual_event,
-                        "probability": production_probability,
-                    })
                     framework_paired_records[target]["candidate"].append({
                         "fixture_id": row["fixture_id"], "actual": actual_event,
                         "probability": candidate_probability,
