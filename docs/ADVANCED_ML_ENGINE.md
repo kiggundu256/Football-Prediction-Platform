@@ -13,9 +13,9 @@ TensorFlow and PyTorch are intentionally not added in this phase. They are gener
 
 ## Runtime integration
 
-`framework_ml_engine.py` trains the available classifiers from the existing historical training records and the same pre-match feature schema used by the local model. Missing optional packages are reported and do not prevent the desktop app from opening. Predictions are averaged across successfully trained framework candidates.
+`framework_ml_engine.py` trains framework candidates for 1X2, Over 1.5/2.5/3.5, BTTS Yes, total corners and home/away corner lines. It uses the same 62-feature pre-match schema as the local model. Competition goal rates and outcome frequencies are included as additional features, computed only from matches before the fixture date. Corner labels are included only when both teams' observed corner counts are present. Missing optional packages are reported and do not prevent the desktop app from opening. Predictions are averaged across successfully trained framework candidates.
 
-The app attaches the framework ensemble to match-analysis model diagnostics as `framework_ml_candidate`. It is deliberately **not blended into production probabilities yet**. The established Poisson/form/Elo/local-ML engine remains the live baseline until a later chronological walk-forward comparison demonstrates improvement on identical fixtures.
+The app attaches these results to match-analysis diagnostics under the experimental framework candidate sections. They are deliberately **not blended into production probabilities yet**. The established Poisson/form/Elo/local-ML engine remains the live baseline until a chronological walk-forward comparison demonstrates improvement on identical fixtures.
 
 ## Install
 
@@ -29,4 +29,4 @@ The Windows Actions packaging workflow installs the full ML requirements and col
 
 ## Promotion requirements
 
-Before framework predictions can affect live probabilities, the deferred audit must compare each candidate and the candidate ensemble on identical chronological fixtures, with same-day leakage protection. Compare Brier score, log loss, calibration, coverage and market-specific performance. Keep the existing engine as fallback and promote only candidates that improve the agreed out-of-sample criteria.
+Before framework predictions can affect live probabilities, the chronological walk-forward audit now trains and scores the framework candidates alongside the existing model. It freezes each model for an entire calendar day and adds that day's labels only after every fixture for that date has been forecast. The audit reports paired Brier score and log-loss comparisons for 1X2, goals, BTTS and corner markets. `model_governance.py` requires at least 500 paired fixtures, at least 95% candidate coverage, at least 0.5% relative improvement in both Brier score and log loss, and no more than a one-percentage-point accuracy regression. The current production engine remains champion unless those conditions are met. No audit or tests have been run in this implementation phase.
