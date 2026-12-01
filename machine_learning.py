@@ -200,8 +200,10 @@ def build_historical_training_rows(database_path, from_year=2020,
     finally:
         db.close()
 
-    def team_key(name):
-        return re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
+    def team_key(name, country=None):
+        normalized_country = str(country or "").strip().casefold()
+        normalized_name = re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
+        return (normalized_country, normalized_name)
 
     histories = defaultdict(list)
     by_day = defaultdict(list)
@@ -229,7 +231,7 @@ def build_historical_training_rows(database_path, from_year=2020,
                 str(country or "").strip(), str(league_id or "").strip(),
                 str(competition or "Unknown").strip(),
             )
-            home_key, away_key = team_key(home_team), team_key(away_team)
+            home_key, away_key = team_key(home_team, country), team_key(away_team, country)
             if not home_key or not away_key or home_key == away_key:
                 continue
             home_history, away_history = histories[home_key][-10:], histories[away_key][-10:]
