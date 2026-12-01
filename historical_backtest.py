@@ -20,7 +20,7 @@ def _team_key(name, country=None):
     import re
     normalized_country = str(country or "").strip().casefold()
     normalized_name = re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
-    return (normalized_country, normalized_name)
+    return (normalized_country, normalized_name) if normalized_name else ""
 
 
 def _profile(history):
