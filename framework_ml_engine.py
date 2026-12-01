@@ -73,13 +73,13 @@ def train_framework_candidates(records, minimum_samples=200):
     candidates = {
         "sklearn_extra_trees": make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
-            ExtraTreesClassifier(n_estimators=180, min_samples_leaf=3,
+            ExtraTreesClassifier(n_estimators=180, max_depth=12, min_samples_leaf=4,
                                  max_features=0.85, class_weight="balanced",
                                  n_jobs=2, random_state=42),
         ),
         "sklearn_random_forest": make_pipeline(
             SimpleImputer(strategy="median", add_indicator=True),
-            RandomForestClassifier(n_estimators=180, min_samples_leaf=4,
+            RandomForestClassifier(n_estimators=180, max_depth=12, min_samples_leaf=5,
                                    max_features=0.85, class_weight="balanced",
                                    n_jobs=2, random_state=42),
         ),
@@ -211,7 +211,7 @@ def train_framework_market_candidates(records, minimum_samples=200):
         models = {
             "sklearn_extra_trees": make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                ExtraTreesClassifier(n_estimators=160, min_samples_leaf=3,
+                ExtraTreesClassifier(n_estimators=160, max_depth=12, min_samples_leaf=4,
                                      max_features=0.85, class_weight="balanced",
                                      n_jobs=2, random_state=43),
             ),
@@ -360,7 +360,7 @@ def train_framework_corner_candidates(records, minimum_samples=150):
         estimators = {
             "sklearn_extra_trees": make_pipeline(
                 SimpleImputer(strategy="median", add_indicator=True),
-                ExtraTreesClassifier(n_estimators=160, min_samples_leaf=3,
+                ExtraTreesClassifier(n_estimators=160, max_depth=12, min_samples_leaf=4,
                                      max_features=0.85, class_weight="balanced",
                                      n_jobs=2, random_state=44),
             ),
