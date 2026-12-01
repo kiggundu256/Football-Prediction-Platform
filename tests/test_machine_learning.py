@@ -104,11 +104,11 @@ class MachineLearningTests(unittest.TestCase):
                 date = f"2020-03-{index + 1:02d}"
                 db.execute("""INSERT INTO historical_matches VALUES
                     (?, ?, 'Premier League', 'Portugal', 39, NULL, NULL,
-                     'Portugal Club', 'Portugal Rival', 4, 0, 'FT')""", (fixture_id, date))
+                     'Club', 'Rival', 4, 0, 'FT')""", (fixture_id, date))
                 fixture_id += 1
                 db.execute("""INSERT INTO historical_matches VALUES
                     (?, ?, 'Premier League', 'Greece', 39, NULL, NULL,
-                     'Greece Club', 'Greece Rival', 0, 4, 'FT')""", (fixture_id, date))
+                     'Club', 'Rival', 0, 4, 'FT')""", (fixture_id, date))
                 fixture_id += 1
             db.execute("""INSERT INTO historical_matches VALUES
                 (?, '2020-03-06', 'Premier League', 'Portugal', 39, NULL, NULL,
@@ -125,6 +125,8 @@ class MachineLearningTests(unittest.TestCase):
             by_outcome = [json.loads(row[0]) for row in rows]
             self.assertGreater(by_outcome[0]["elo_difference"], 0.0)
             self.assertLess(by_outcome[1]["elo_difference"], 0.0)
+            self.assertGreater(by_outcome[0]["home_xg"], by_outcome[0]["away_xg"])
+            self.assertLess(by_outcome[1]["home_xg"], by_outcome[1]["away_xg"])
 
     def test_historical_training_rows_withhold_same_day_results(self):
         import sqlite3
