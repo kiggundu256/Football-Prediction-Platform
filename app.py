@@ -3072,8 +3072,8 @@ class MainWindow(QMainWindow):
                 framework_promotion_applied = False
                 framework_market_promotion_applied = False
                 framework_corner_promotion_applied = False
-        # Framework candidates are visible for model inspection but remain isolated
-        # from live probability weights until a leakage-safe walk-forward audit.
+        # Framework candidates remain diagnostic-only unless a current, paired
+        # walk-forward governance profile has explicitly promoted a market model.
         if framework_probabilities:
             markets["framework_ml_candidate"] = framework_probabilities
             markets.setdefault("model_components", {})["framework_ml_candidate"] = framework_probabilities
