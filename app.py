@@ -2870,9 +2870,16 @@ class MainWindow(QMainWindow):
 
         home_xg_seed = max(0.05, (hr["scored_avg"] + ar["conceded_avg"]) / 2)
         away_xg_seed = max(0.05, (ar["scored_avg"] + hr["conceded_avg"]) / 2)
-        competition_name = ((item.get("league") or {}).get("name") or "Unknown")
+        fixture_league = item.get("league") or {}
+        competition_name = fixture_league.get("name") or "Unknown"
+        competition_identity = (
+            fixture_league.get("country") or "",
+            fixture_league.get("id") or "",
+            competition_name,
+        )
         elo_ratings = build_pre_match_elo_ratings(
-            self.store.path, fixture_date, competition_name, home_name, away_name,
+            self.store.path, fixture_date, competition_identity, home_name, away_name,
+            country=fixture_league.get("country"), league_id=fixture_league.get("id"),
         )
         advanced_features = build_pre_match_advanced_features(
             self.store.path, fixture_date, home_id, away_id, home_name, away_name,
