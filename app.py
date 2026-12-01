@@ -3068,7 +3068,10 @@ class MainWindow(QMainWindow):
                         markets["btts_no"] = 1.0 - markets["btts_yes"]
                         framework_market_promotion_applied = True
             except (sqlite3.Error, TypeError, ValueError):
+                framework_governance_current = False
                 framework_promotion_applied = False
+                framework_market_promotion_applied = False
+                framework_corner_promotion_applied = False
         # Framework candidates are visible for model inspection but remain isolated
         # from live probability weights until a leakage-safe walk-forward audit.
         if framework_probabilities:
