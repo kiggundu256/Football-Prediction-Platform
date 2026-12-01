@@ -28,6 +28,7 @@ from corners_engine import predict_corner_markets
 from model_ensemble import predict_ensemble
 from elo_rating import build_pre_match_elo_ratings
 from machine_learning import build_model_features, build_historical_training_rows, train_outcome_model, predict_outcome
+from framework_ml_engine import train_framework_candidates, predict_framework_candidates
 from advanced_metrics import build_pre_match_advanced_features
 from fixture_intelligence import summarize_injuries, summarize_lineups
 from weather_client import fetch_match_weather
@@ -377,6 +378,8 @@ class MainWindow(QMainWindow):
         self.store = Store()
         self._local_ml_model_cache = None
         self._local_ml_model_cache_loaded = False
+        self._framework_ml_model_cache = None
+        self._framework_ml_model_cache_loaded = False
         self.historical_db = HistoricalDatabase(self.store.path)
         self.csv_importer = HistoricalCsvImporter(self.store.path)
         self.reconciliation_db = HistoricalReconciliation(self.store.path)
@@ -2897,12 +2900,21 @@ class MainWindow(QMainWindow):
                 scan_context["training_seconds"] += time.perf_counter() - training_started
                 scan_context["training_loaded"] = True
             local_ml = scan_context["training_model"]
+            if not scan_context.get("framework_training_loaded", False):
+                scan_context["framework_training_model"] = train_framework_candidates(self.store.training_records())
+                scan_context["framework_training_loaded"] = True
+            framework_ml = scan_context["framework_training_model"]
         else:
             if not self._local_ml_model_cache_loaded:
                 self._local_ml_model_cache = train_outcome_model(self.store.training_records())
                 self._local_ml_model_cache_loaded = True
             local_ml = self._local_ml_model_cache
+            if not self._framework_ml_model_cache_loaded:
+                self._framework_ml_model_cache = train_framework_candidates(self.store.training_records())
+                self._framework_ml_model_cache_loaded = True
+            framework_ml = self._framework_ml_model_cache
         ml_probabilities = predict_outcome(local_ml, model_features) if local_ml else None
+        framework_probabilities = predict_framework_candidates(framework_ml, model_features)
         training_report = getattr(self.store, "training_data_report", {})
 
         injuries_data = self.store.get_provider_cache(f"injuries:{selected_fixture_id}", 30 * 60)
@@ -2942,6 +2954,18 @@ class MainWindow(QMainWindow):
         )
         home_xg, away_xg = ensemble["home_xg"], ensemble["away_xg"]
         markets = ensemble["markets"]
+        # Framework candidates are visible for model inspection but remain isolated
+        # from live probability weights until a leakage-safe walk-forward audit.
+        if framework_probabilities:
+            markets["framework_ml_candidate"] = framework_probabilities
+            markets.setdefault("model_components", {})["framework_ml_candidate"] = framework_probabilities
+        markets.setdefault("model_quality", {})["framework_ml_candidates"] = (
+            sorted(framework_ml.get("models", {}).keys()) if framework_ml else []
+        )
+        markets["model_quality"]["framework_ml_training_samples"] = (
+            int(framework_ml.get("samples", 0)) if framework_ml else 0
+        )
+        markets["model_quality"]["framework_ml_promoted"] = False
         if corner_averages:
             try:
                 markets["corners"] = predict_corner_markets(
