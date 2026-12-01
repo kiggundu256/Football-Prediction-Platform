@@ -378,6 +378,8 @@ class MainWindow(QMainWindow):
         self.store = Store()
         self._local_ml_model_cache = None
         self._local_ml_model_cache_loaded = False
+        self._training_records_cache = None
+        self._training_records_cache_loaded = False
         self._framework_ml_model_cache = None
         self._framework_ml_model_cache_loaded = False
         self._framework_market_model_cache = None
@@ -2905,18 +2907,22 @@ class MainWindow(QMainWindow):
             competition_features=competition_features,
         )
         if automatic_scan and scan_context is not None:
+            if not scan_context.get("training_records_loaded", False):
+                scan_context["training_records"] = self.store.training_records()
+                scan_context["training_records_loaded"] = True
+            training_records = scan_context["training_records"]
             if not scan_context["training_loaded"]:
                 training_started = time.perf_counter()
-                scan_context["training_model"] = train_outcome_model(self.store.training_records())
+                scan_context["training_model"] = train_outcome_model(training_records)
                 scan_context["training_seconds"] += time.perf_counter() - training_started
                 scan_context["training_loaded"] = True
             local_ml = scan_context["training_model"]
             if not scan_context.get("framework_training_loaded", False):
-                scan_context["framework_training_model"] = train_framework_candidates(self.store.training_records())
+                scan_context["framework_training_model"] = train_framework_candidates(training_records)
                 scan_context["framework_training_loaded"] = True
             framework_ml = scan_context["framework_training_model"]
             if not scan_context.get("framework_market_training_loaded", False):
-                scan_context["framework_market_training_model"] = train_framework_market_candidates(self.store.training_records())
+                scan_context["framework_market_training_model"] = train_framework_market_candidates(training_records)
                 scan_context["framework_market_training_loaded"] = True
             framework_market_ml = scan_context["framework_market_training_model"]
             if not scan_context.get("framework_corner_training_loaded", False):
@@ -2928,16 +2934,20 @@ class MainWindow(QMainWindow):
                 scan_context["framework_corner_training_loaded"] = True
             framework_corner_ml = scan_context["framework_corner_training_model"]
         else:
+            if not self._training_records_cache_loaded:
+                self._training_records_cache = self.store.training_records()
+                self._training_records_cache_loaded = True
+            training_records = self._training_records_cache
             if not self._local_ml_model_cache_loaded:
-                self._local_ml_model_cache = train_outcome_model(self.store.training_records())
+                self._local_ml_model_cache = train_outcome_model(training_records)
                 self._local_ml_model_cache_loaded = True
             local_ml = self._local_ml_model_cache
             if not self._framework_ml_model_cache_loaded:
-                self._framework_ml_model_cache = train_framework_candidates(self.store.training_records())
+                self._framework_ml_model_cache = train_framework_candidates(training_records)
                 self._framework_ml_model_cache_loaded = True
             framework_ml = self._framework_ml_model_cache
             if not self._framework_market_model_cache_loaded:
-                self._framework_market_model_cache = train_framework_market_candidates(self.store.training_records())
+                self._framework_market_model_cache = train_framework_market_candidates(training_records)
                 self._framework_market_model_cache_loaded = True
             framework_market_ml = self._framework_market_model_cache
             if not self._framework_corner_model_cache_loaded:
