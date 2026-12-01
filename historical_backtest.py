@@ -462,10 +462,11 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             production_values = [max(1e-12, float(forecast["markets"][key])) for key in framework_keys]
             production_total = sum(production_values)
             production_values = [value / production_total for value in production_values]
-            framework_paired_records["1X2"]["baseline"].append({
-                "fixture_id": row["fixture_id"], "actual": framework_actual,
-                "probabilities": production_values,
-            })
+            for framework_candidate_name in ("1X2 framework ensemble", "1X2 framework 25% blend"):
+                framework_paired_records[framework_candidate_name]["baseline"].append({
+                    "fixture_id": row["fixture_id"], "actual": framework_actual,
+                    "probabilities": production_values,
+                })
             if framework_ml_models and framework_ml_models.get("models"):
                 framework_probabilities = predict_framework_candidates(framework_ml_models, ml_features)
                 if framework_probabilities:
@@ -490,10 +491,6 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                         "fixture_id": row["fixture_id"], "actual": framework_actual,
                         "probabilities": framework_values,
                     })
-                    framework_paired_records["1X2 framework ensemble"]["baseline"].append({
-                        "fixture_id": row["fixture_id"], "actual": framework_actual,
-                        "probabilities": production_values,
-                    })
                     blended_values = [
                         0.75 * production_values[index] + 0.25 * framework_values[index]
                         for index in range(3)
@@ -501,10 +498,6 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     framework_paired_records["1X2 framework 25% blend"]["candidate"].append({
                         "fixture_id": row["fixture_id"], "actual": framework_actual,
                         "probabilities": blended_values,
-                    })
-                    framework_paired_records["1X2 framework 25% blend"]["baseline"].append({
-                        "fixture_id": row["fixture_id"], "actual": framework_actual,
-                        "probabilities": production_values,
                     })
             market_targets = {
                 "over_1_5": (float(forecast["markets"]["over"]["1.5"]), actual_home + actual_away > 1.5),
