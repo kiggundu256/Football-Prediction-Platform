@@ -3002,6 +3002,8 @@ class MainWindow(QMainWindow):
         home_xg, away_xg = ensemble["home_xg"], ensemble["away_xg"]
         markets = ensemble["markets"]
         framework_promotion_applied = False
+        framework_market_promotion_applied = False
+        framework_corner_promotion_applied = False
         governance_profile = self.store.get_provider_cache("framework_model_governance")
         champion_decision = (governance_profile or {}).get("one_x_two_champion_decision", {})
         if (
@@ -3047,6 +3049,41 @@ class MainWindow(QMainWindow):
                                 key: markets[key] for key in outcome_keys
                             }
                             framework_promotion_applied = True
+                    market_audits = governance_profile.get("market_audits", {})
+                    over_targets = {
+                        "over_1_5": "1.5", "over_2_5": "2.5", "over_3_5": "3.5",
+                    }
+                    for target, line in over_targets.items():
+                        audit = market_audits.get(target, {})
+                        if audit.get("promote") and target in framework_market_probabilities:
+                            probability = max(0.0, min(1.0, float(framework_market_probabilities[target])))
+                            markets["over"][line] = probability
+                            framework_market_promotion_applied = True
+                    btts_audit = market_audits.get("btts_yes", {})
+                    if btts_audit.get("promote") and "btts_yes" in framework_market_probabilities:
+                        markets["btts_yes"] = max(0.0, min(1.0, float(framework_market_probabilities["btts_yes"])))
+                        markets["btts_no"] = 1.0 - markets["btts_yes"]
+                        framework_market_promotion_applied = True
+                    corner_targets = {
+                        "total_corners_over_7_5": ("over", "under", "7.5"),
+                        "total_corners_over_8_5": ("over", "under", "8.5"),
+                        "total_corners_over_9_5": ("over", "under", "9.5"),
+                        "total_corners_over_10_5": ("over", "under", "10.5"),
+                        "home_corners_over_3_5": ("home_over", "home_under", "3.5"),
+                        "home_corners_over_4_5": ("home_over", "home_under", "4.5"),
+                        "home_corners_over_5_5": ("home_over", "home_under", "5.5"),
+                        "away_corners_over_3_5": ("away_over", "away_under", "3.5"),
+                        "away_corners_over_4_5": ("away_over", "away_under", "4.5"),
+                        "away_corners_over_5_5": ("away_over", "away_under", "5.5"),
+                    }
+                    if markets.get("corners"):
+                        for target, (over_key, under_key, line) in corner_targets.items():
+                            audit = market_audits.get(target, {})
+                            if audit.get("promote") and target in framework_corner_probabilities:
+                                probability = max(0.0, min(1.0, float(framework_corner_probabilities[target])))
+                                markets["corners"][over_key][line] = probability
+                                markets["corners"][under_key][line] = 1.0 - probability
+                                framework_corner_promotion_applied = True
             except (sqlite3.Error, TypeError, ValueError):
                 framework_promotion_applied = False
         # Framework candidates are visible for model inspection but remain isolated
@@ -3068,7 +3105,7 @@ class MainWindow(QMainWindow):
         markets["model_quality"]["framework_market_training_samples"] = (
             int(framework_market_ml.get("samples", 0)) if framework_market_ml else 0
         )
-        markets["model_quality"]["framework_market_promoted"] = False
+        markets["model_quality"]["framework_market_promoted"] = framework_market_promotion_applied
         if framework_market_probabilities:
             markets["framework_market_ml_candidate"] = framework_market_probabilities
         markets["model_quality"]["framework_corner_candidates"] = (
@@ -3077,7 +3114,7 @@ class MainWindow(QMainWindow):
         markets["model_quality"]["framework_corner_training_samples"] = (
             int(framework_corner_ml.get("samples", 0)) if framework_corner_ml else 0
         )
-        markets["model_quality"]["framework_corner_promoted"] = False
+        markets["model_quality"]["framework_corner_promoted"] = framework_corner_promotion_applied
         if framework_corner_probabilities:
             markets["framework_corner_ml_candidate"] = framework_corner_probabilities
         if corner_averages:
