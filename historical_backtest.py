@@ -14,6 +14,7 @@ from corners_engine import predict_corner_markets
 from machine_learning import (BASE_FEATURE_NAMES, FEATURE_NAMES, build_model_features, predict_outcome, train_outcome_model, train_binary_market_model, predict_binary_market, BINARY_MARKET_TARGETS)
 from elo_rating import EloRatingSystem
 from advanced_metrics import extract_match_team_metrics, build_match_advanced_features, METRIC_KEYS
+from ai_engine import train_ai_engine, predict_ai_engine
 from recency_weighting import build_recency_weighted_profile
 from time import perf_counter
 
@@ -301,6 +302,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         "AI audit: Core + Elo ML (8 features, raw)",
         "AI audit: Full ML (56 features, raw)",
         "AI audit: Full-feature ML-assisted ensemble (raw)",
+        "AI audit: Framework AI ensemble (raw)",
     )
     ml_audit_stats = {
         name: {"matches": 0, "correct": 0, "brier_sum": 0.0, "log_loss_sum": 0.0}
@@ -312,6 +314,8 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         ml_component_names[3]: FEATURE_NAMES,
     }
     ml_models = {}
+    framework_ml_model = None
+    framework_ml_retrain_count = 0
     ml_training_rows = []
     ml_total_training_examples = 0
     ml_last_training_total = 0
@@ -377,6 +381,15 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 ml_model = ml_models[ml_component_names[3]]
                 ml_last_training_total = ml_total_training_examples
                 ml_retrain_count += 1
+            # Framework models are trained only on prior-date rows, on the same
+            # 4,000-example rolling window as the established ML audit.
+            framework_candidate = train_ai_engine(
+                ml_training_rows, minimum_samples=200, max_estimators=100,
+                include_torch=False,
+            )
+            if framework_candidate:
+                framework_ml_model = framework_candidate
+                framework_ml_retrain_count += 1
             if (not binary_market_models or
                     ml_total_training_examples - binary_market_last_training_total >= 2000):
                 trained_binary = {}
@@ -475,6 +488,10 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 core_probabilities = predict_outcome(ml_models[ml_component_names[1]], ml_features)
                 elo_probabilities = predict_outcome(ml_models[ml_component_names[2]], ml_features)
                 full_probabilities = predict_outcome(ml_models[ml_component_names[3]], ml_features)
+                framework_probabilities = (
+                    predict_ai_engine(framework_ml_model, ml_features)
+                    if framework_ml_model else full_probabilities
+                )
                 hybrid_probs = {
                     key: 0.60 * float(goal_probs[key]) + 0.20 * float(form_probs[key]) + 0.20 * float(full_probabilities[key])
                     for key in ml_keys
@@ -487,6 +504,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     ml_component_names[2]: elo_probabilities,
                     ml_component_names[3]: full_probabilities,
                     ml_component_names[4]: hybrid_probs,
+                    ml_component_names[5]: framework_probabilities,
                 }
                 fixture_brier_scores = {}
                 for candidate_name, candidate in candidate_models.items():
@@ -1139,7 +1157,15 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             "model_match_counts": ml_audit_match_counts,
             "retraining_policy": "Initial fit after 200 prior-date examples; refit after each additional 2,000 examples; maximum 4,000 most recent examples; 40 epochs.",
             "leakage_control": "The model is frozen for each calendar date; that date's labels enter training only after all same-day forecasts are complete.",
-            "comparison": "Production 75/25 Poisson-form blend, six-feature core ML, eight-feature core-plus-Elo ML, full 56-feature ML, and 60/20/20 full-feature ML-assisted blend are scored on identical ML-active fixtures using raw probabilities.",
+            "comparison": "Production 75/25 Poisson-form blend, six-feature core ML, eight-feature core-plus-Elo ML, full-feature ML, 60/20/20 ML-assisted blend, and the scikit-learn/XGBoost/LightGBM framework ensemble are scored on identical ML-active fixtures using raw probabilities.",
+            "framework_engine": {
+                "status": "Active" if framework_ml_model and framework_ml_model.get("backend_status", {}).get("active_backends") else "Legacy softmax fallback only",
+                "active_backends": (framework_ml_model or {}).get("backend_status", {}).get("active_backends", []),
+                "components": (framework_ml_model or {}).get("backend_status", {}).get("ensemble_components", []),
+                "training_examples_used": (framework_ml_model or {}).get("samples", 0),
+                "retraining_events": framework_ml_retrain_count,
+                "training_policy": "Prior-date-only training; rolling maximum 4,000 examples; refit alongside the established 2,000-example retraining cadence; PyTorch excluded from the historical audit to keep runtime bounded.",
+            },
             "feature_ablation": {
                 "core_ml_features": list(BASE_FEATURE_NAMES),
                 "elo_ml_features": list(BASE_FEATURE_NAMES + ("elo_difference", "elo_expected_home_score")),
