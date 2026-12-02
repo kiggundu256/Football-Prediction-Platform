@@ -887,6 +887,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
 
     return {
         "from_year": int(from_year), "minimum_history": int(minimum_history),
+        "execution_seconds": round(perf_counter() - started_at, 3),
         "source_completed_matches": len(rows),
         "source_latest_match_date": source_latest_match_date,
         "live_calibration_profile": live_calibration_profile,
