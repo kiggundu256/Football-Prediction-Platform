@@ -35,14 +35,21 @@ def _elo_probabilities(home_rating, away_rating, draw_probability):
 
 def predict_ensemble(home_profile, away_profile, home_advantage=0.12,
                      ml_probabilities=None, ml_samples=0, context=None,
-                     elo_home_rating=None, elo_away_rating=None):
+                     elo_home_rating=None, elo_away_rating=None,
+                     form_draw_strategy="production"):
     """Return probabilities and model evidence; Elo is active when ratings are supplied."""
     if not home_profile or not away_profile:
         raise ValueError("Both teams need completed historical match profiles.")
     home_xg = max(0.05, (float(home_profile["scored_avg"]) + float(away_profile["conceded_avg"])) / 2)
     away_xg = max(0.05, (float(away_profile["scored_avg"]) + float(home_profile["conceded_avg"])) / 2)
     goal_model = predict_markets(home_xg, away_xg)
-    form_model = _form_probabilities(home_profile, away_profile, home_advantage, goal_model["draw"])
+    if form_draw_strategy in ("production", "goal_anchored"):
+        form_draw_probability = goal_model["draw"]
+    elif form_draw_strategy == "baseline":
+        form_draw_probability = 0.25
+    else:
+        raise ValueError("form_draw_strategy must be 'production', 'baseline' or 'goal_anchored'.")
+    form_model = _form_probabilities(home_profile, away_profile, home_advantage, form_draw_probability)
     elo_active = elo_home_rating is not None and elo_away_rating is not None
     elo_model = (_elo_probabilities(elo_home_rating, elo_away_rating, goal_model["draw"])
                  if elo_active else None)
