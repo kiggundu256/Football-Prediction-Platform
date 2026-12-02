@@ -122,11 +122,15 @@ def train_outcome_model(rows, minimum_samples=200, epochs=120, learning_rate=0.0
         x.append(standardized + missing)
 
     model_width = width * 2
+    # Build the bias-augmented training matrix once. The historical walk-forward
+    # audit refits several feature variants repeatedly; rebuilding these same
+    # vectors inside every epoch adds substantial Python allocation overhead.
+    # Keeping the exact row values and iteration order preserves the optimizer.
+    training_matrix = [[1.0] + row for row in x]
     weights = [[0.0] * (model_width + 1) for _ in CLASSES]
     for _ in range(max(1, epochs)):
         gradients = [[0.0] * (model_width + 1) for _ in CLASSES]
-        for row, label in zip(x, labels):
-            augmented = [1.0] + row
+        for augmented, label in zip(training_matrix, labels):
             probabilities = _softmax([
                 sum(weight * value for weight, value in zip(weights[k], augmented))
                 for k in range(3)
