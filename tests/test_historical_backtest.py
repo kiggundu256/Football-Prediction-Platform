@@ -300,6 +300,8 @@ class HistoricalBacktestTests(unittest.TestCase):
             "AI audit: Core + Elo ML (8 features, raw)",
             "AI audit: Full ML (56 features, raw)",
             "AI audit: Full-feature ML-assisted ensemble (raw)",
+            "AI audit: Framework AI ensemble (raw)",
+            "AI audit: Live 45/15/20/20 framework-assisted ensemble (raw)",
         }
         self.assertTrue(expected.issubset(models))
         self.assertEqual({models[name]["matches"] for name in expected}, {audit["evaluated_matches"]})

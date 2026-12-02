@@ -35,14 +35,21 @@ def _elo_probabilities(home_rating, away_rating, draw_probability):
 
 def predict_ensemble(home_profile, away_profile, home_advantage=0.12,
                      ml_probabilities=None, ml_samples=0, context=None,
-                     elo_home_rating=None, elo_away_rating=None):
+                     elo_home_rating=None, elo_away_rating=None,
+                     form_draw_strategy="production", ml_engine_info=None):
     """Return probabilities and model evidence; Elo is active when ratings are supplied."""
     if not home_profile or not away_profile:
         raise ValueError("Both teams need completed historical match profiles.")
     home_xg = max(0.05, (float(home_profile["scored_avg"]) + float(away_profile["conceded_avg"])) / 2)
     away_xg = max(0.05, (float(away_profile["scored_avg"]) + float(home_profile["conceded_avg"])) / 2)
     goal_model = predict_markets(home_xg, away_xg)
-    form_model = _form_probabilities(home_profile, away_profile, home_advantage, goal_model["draw"])
+    if form_draw_strategy in ("production", "goal_anchored"):
+        form_draw_probability = goal_model["draw"]
+    elif form_draw_strategy == "baseline":
+        form_draw_probability = 0.25
+    else:
+        raise ValueError("form_draw_strategy must be 'production', 'baseline' or 'goal_anchored'.")
+    form_model = _form_probabilities(home_profile, away_profile, home_advantage, form_draw_probability)
     elo_active = elo_home_rating is not None and elo_away_rating is not None
     elo_model = (_elo_probabilities(elo_home_rating, elo_away_rating, goal_model["draw"])
                  if elo_active else None)
@@ -96,11 +103,13 @@ def predict_ensemble(home_profile, away_profile, home_advantage=0.12,
         **({"trained_machine_learning": ml_probabilities} if ml_active else {}),
         "weights": weights,
     }
-    markets["model"] = "Ensemble: Poisson + form + Elo" + (" + trained local ML" if ml_active else "")
+    active_frameworks = (ml_engine_info or {}).get("active_backends", [])
+    markets["model"] = "Ensemble: Poisson + form + Elo" + (" + framework AI (" + ", ".join(active_frameworks) + ")" if ml_active and active_frameworks else (" + trained local ML" if ml_active else ""))
     markets["model_quality"] = {
         "confidence_band": confidence, "minimum_team_sample": minimum_samples,
         "total_team_matches": total_samples, "coverage_score": coverage,
         "trained_ml_model": ml_active, "ml_training_samples": int(ml_samples) if ml_active else 0,
+        "ml_engine": ml_engine_info or {"active_backends": [], "fallback_active": ml_active},
         "elo_model_active": elo_active,
         "elo_home_rating": float(elo_home_rating) if elo_active else None,
         "elo_away_rating": float(elo_away_rating) if elo_active else None,
