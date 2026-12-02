@@ -264,6 +264,11 @@ def _multiclass_calibration(samples, bin_count=10):
 
 def run_historical_backtest(database_path, from_year=2020, minimum_history=5, max_matches=None, profile_strategy="baseline", form_draw_strategy="production"):
     """Run a chronological backtest against completed local historical matches."""
+    started_at = perf_counter()
+    if profile_strategy not in ("baseline", "recency_weighted"):
+        raise ValueError("profile_strategy must be 'baseline' or 'recency_weighted'.")
+    if form_draw_strategy not in ("production", "baseline", "goal_anchored"):
+        raise ValueError("form_draw_strategy must be 'production', 'baseline' or 'goal_anchored'.")
     if int(minimum_history) < 1:
         raise ValueError("minimum_history must be at least one.")
     db = sqlite3.connect(str(database_path))
