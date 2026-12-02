@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import time
+from math import isfinite
 from collections import Counter
 
 from machine_learning import CLASSES, FEATURE_NAMES, train_outcome_model, predict_outcome
@@ -21,7 +22,7 @@ def _numeric(value):
         number = float(value)
     except (TypeError, ValueError, OverflowError):
         return float("nan")
-    return number if number == number and abs(number) != float("inf") else float("nan")
+    return number if isfinite(number) else float("nan")
 
 
 def _prepare_rows(rows, minimum_samples):
@@ -41,7 +42,7 @@ def _prepare_rows(rows, minimum_samples):
         return None, None, None
     active_names = [
         name for name in FEATURE_NAMES
-        if any(not (_numeric(item.get(name)) != _numeric(item.get(name))) for item in parsed)
+        if any(isfinite(_numeric(item.get(name))) for item in parsed)
     ]
     if len(active_names) < 4:
         return None, None, None
@@ -108,7 +109,7 @@ def train_ai_engine(rows, minimum_samples=200, max_estimators=160, include_torch
             objective="multiclass", num_class=3,
             n_estimators=max(20, int(max_estimators)), learning_rate=0.04,
             num_leaves=15, max_depth=5, min_child_samples=15,
-            subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
+            subsample=0.85, subsample_freq=1, colsample_bytree=0.85, reg_lambda=2.0,
             n_jobs=2, random_state=42, verbosity=-1,
         )
         estimator.fit(matrix, target)
