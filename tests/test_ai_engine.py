@@ -36,8 +36,10 @@ class FrameworkAIEngineTests(unittest.TestCase):
 
     def test_engine_reports_its_available_frameworks(self):
         model = train_ai_engine(self.make_rows(60), minimum_samples=30, max_estimators=10, include_torch=False)
-        self.assertIn("xgboost", model["backend_status"]["backends"])
-        self.assertIn("lightgbm", model["backend_status"]["backends"])
+        self.assertEqual(model["backend_status"]["backends"]["xgboost"]["status"], "active")
+        self.assertEqual(model["backend_status"]["backends"]["lightgbm"]["status"], "active")
+        self.assertIn("xgboost", model["backend_status"]["active_backends"])
+        self.assertIn("lightgbm", model["backend_status"]["active_backends"])
 
 
 if __name__ == "__main__":
