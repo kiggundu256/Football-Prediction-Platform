@@ -35,7 +35,7 @@ class FrameworkAIEngineTests(unittest.TestCase):
         self.assertIn("scikit_learn", model["backend_status"]["active_backends"])
 
     def test_engine_reports_its_available_frameworks(self):
-        model = train_ai_engine(self.make_rows( sixty ), minimum_samples=30, max_estimators=10, include_torch=False)
+        model = train_ai_engine(self.make_rows(60), minimum_samples=30, max_estimators=10, include_torch=False)
         self.assertIn("xgboost", model["backend_status"]["backends"])
         self.assertIn("lightgbm", model["backend_status"]["backends"])
 
