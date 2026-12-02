@@ -303,6 +303,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
         "AI audit: Full ML (56 features, raw)",
         "AI audit: Full-feature ML-assisted ensemble (raw)",
         "AI audit: Framework AI ensemble (raw)",
+        "AI audit: Live 45/15/20/20 framework-assisted ensemble (raw)",
     )
     ml_audit_stats = {
         name: {"matches": 0, "correct": 0, "brier_sum": 0.0, "log_loss_sum": 0.0}
@@ -496,6 +497,14 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     key: 0.60 * float(goal_probs[key]) + 0.20 * float(form_probs[key]) + 0.20 * float(full_probabilities[key])
                     for key in ml_keys
                 }
+                elo_probs = forecast.get("elo_model") or {}
+                framework_live_probs = {
+                    key: 0.45 * float(goal_probs[key])
+                    + 0.15 * float(form_probs[key])
+                    + 0.20 * float(elo_probs.get(key, goal_probs[key]))
+                    + 0.20 * float(framework_probabilities[key])
+                    for key in ml_keys
+                }
                 actual_index = 0 if actual_home > actual_away else (2 if actual_home < actual_away else 1)
                 actual_vector = [1.0 if index == actual_index else 0.0 for index in range(3)]
                 candidate_models = {
@@ -505,6 +514,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                     ml_component_names[3]: full_probabilities,
                     ml_component_names[4]: hybrid_probs,
                     ml_component_names[5]: framework_probabilities,
+                    ml_component_names[6]: framework_live_probs,
                 }
                 fixture_brier_scores = {}
                 for candidate_name, candidate in candidate_models.items():
@@ -1157,7 +1167,7 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
             "model_match_counts": ml_audit_match_counts,
             "retraining_policy": "Initial fit after 200 prior-date examples; refit after each additional 2,000 examples; maximum 4,000 most recent examples; 40 epochs.",
             "leakage_control": "The model is frozen for each calendar date; that date's labels enter training only after all same-day forecasts are complete.",
-            "comparison": "Production 75/25 Poisson-form blend, six-feature core ML, eight-feature core-plus-Elo ML, full-feature ML, 60/20/20 ML-assisted blend, and the scikit-learn/XGBoost/LightGBM framework ensemble are scored on identical ML-active fixtures using raw probabilities.",
+            "comparison": "Production baseline, core ML, core-plus-Elo ML, full-feature ML, legacy 60/20/20 ML-assisted blend, framework AI standalone, and the current live 45/15/20/20 Poisson/form/Elo/framework-AI blend are scored on identical ML-active fixtures using raw probabilities.",
             "framework_engine": {
                 "status": "Active" if framework_ml_model and framework_ml_model.get("backend_status", {}).get("active_backends") else "Legacy softmax fallback only",
                 "active_backends": (framework_ml_model or {}).get("backend_status", {}).get("active_backends", []),
