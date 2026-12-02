@@ -490,8 +490,8 @@ def run_historical_backtest(database_path, from_year=2020, minimum_history=5, ma
                 full_probabilities = predict_outcome(ml_models[ml_component_names[3]], ml_features)
                 framework_probabilities = (
                     predict_ai_engine(framework_ml_model, ml_features)
-                    if framework_ml_model else full_probabilities
-                )
+                    if framework_ml_model else None
+                ) or full_probabilities
                 hybrid_probs = {
                     key: 0.60 * float(goal_probs[key]) + 0.20 * float(form_probs[key]) + 0.20 * float(full_probabilities[key])
                     for key in ml_keys
